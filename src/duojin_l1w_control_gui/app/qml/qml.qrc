@@ -1,0 +1,27 @@
+<RCC>
+    <qresource prefix="/qml">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="components/ActionButton.qml">components/ActionButton.qml</file>
+        <file alias="components/AttitudeInstrument.qml">components/AttitudeInstrument.qml</file>
+        <file alias="components/BatteryGauge.qml">components/BatteryGauge.qml</file>
+        <file alias="components/CameraView.qml">components/CameraView.qml</file>
+        <file alias="components/ControlPad.qml">components/ControlPad.qml</file>
+        <file alias="components/GlassCard.qml">components/GlassCard.qml</file>
+        <file alias="components/FloatingAttitudePanel.qml">components/FloatingAttitudePanel.qml</file>
+        <file alias="components/GlyphIcon.qml">components/GlyphIcon.qml</file>
+        <file alias="components/MacSlider.qml">components/MacSlider.qml</file>
+        <file alias="components/MetricTile.qml">components/MetricTile.qml</file>
+        <file alias="components/SidebarItem.qml">components/SidebarItem.qml</file>
+        <file alias="components/SignalGauge.qml">components/SignalGauge.qml</file>
+        <file alias="components/StatusPill.qml">components/StatusPill.qml</file>
+        <file alias="assets/attitude/ai_back.svg">assets/attitude/ai_back.svg</file>
+        <file alias="assets/attitude/ai_case.svg">assets/attitude/ai_case.svg</file>
+        <file alias="assets/attitude/ai_face.svg">assets/attitude/ai_face.svg</file>
+        <file alias="assets/attitude/ai_ring.svg">assets/attitude/ai_ring.svg</file>
+        <file alias="pages/CameraPage.qml">pages/CameraPage.qml</file>
+        <file alias="pages/ControlPage.qml">pages/ControlPage.qml</file>
+        <file alias="pages/DashboardPage.qml">pages/DashboardPage.qml</file>
+        <file alias="pages/SettingsPage.qml">pages/SettingsPage.qml</file>
+        <file alias="pages/StatusPage.qml">pages/StatusPage.qml</file>
+    </qresource>
+</RCC>

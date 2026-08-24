@@ -1,0 +1,28 @@
+logLevel: info
+logDestinations: [stdout]
+
+rtsp: yes
+rtspAddress: :8556
+rtspTransports: [tcp]
+rtpAddress: :8004
+rtcpAddress: :8005
+rtmp: no
+webrtc: no
+srt: no
+
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigin: '*'
+hlsAlwaysRemux: no
+hlsVariant: mpegts
+hlsSegmentCount: 3
+hlsSegmentDuration: 1s
+hlsMuxerCloseAfter: 5s
+
+paths:
+  mono:
+    source: rtsp://127.0.0.1:8554/test
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 5s
+    rtspTransport: tcp

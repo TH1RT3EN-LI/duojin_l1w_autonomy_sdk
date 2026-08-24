@@ -1,0 +1,10 @@
+# Copy this file to ./api_key on the target machine and fill in real values.
+# Do not commit ./api_key.
+
+DASHSCOPE_API_KEY=your_dashscope_api_key_here
+
+# Optional. Required only for workspace-scoped Singapore endpoints.
+DASHSCOPE_WORKSPACE_ID=your_workspace_id_here
+
+# Optional. Supported values in the first implementation: cn-beijing, ap-southeast-1.
+DASHSCOPE_REGION=cn-beijing

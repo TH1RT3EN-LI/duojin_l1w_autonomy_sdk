@@ -84,6 +84,8 @@ namespace robot::slam
 
         void pubMapPoints(rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pubLaserCloudMap);
 
+        void compactSavedCloud();
+
         void stateCallBack(
             robots_dog_msgs::srv::MapState::Request::SharedPtr request, robots_dog_msgs::srv::MapState::Response::SharedPtr response);
 
@@ -135,7 +137,6 @@ namespace robot::slam
 
         std::mutex              mtx_buffer;
         std::condition_variable sig_buffer;
-        std::string             root_dir_ = ROOT_DIR;
         std::string             lid_topic, imu_topic;
         std::string             data_path_;
 
@@ -207,6 +208,7 @@ namespace robot::slam
 
         PointCloudType::Ptr pcl_wait_pub  = PointCloudType::Ptr(new PointCloudType());
         PointCloudType::Ptr pcl_wait_save = PointCloudType::Ptr(new PointCloudType());
+        std::size_t         points_since_save_compaction_ = 0;
 
         rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr    pubLaserCloudFull_;
         rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr    pubLaserCloudFull_body_;

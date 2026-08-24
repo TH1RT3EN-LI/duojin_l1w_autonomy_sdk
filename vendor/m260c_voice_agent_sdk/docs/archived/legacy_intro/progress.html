@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 开发进展记录</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 开发进展记录</h1>
+    <p>把目前已经完成、已经验证、仍不稳定和下一步应做的内容集中记录。这里是进展总账，不替代各专题页面。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html" aria-current="page">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>当前结论</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>主线已打通</h3>
+          <p>WSL 中的不依赖小车离线 SDK 已能编译、启动 <code>voice_control</code>、录音，并通过 <code>/get_offline_result_srv</code> 返回语法内命令词。</p>
+        </article>
+        <article class="info-box">
+          <h3>稳定性未完成</h3>
+          <p>实时留证已定位到旧版每块固定 <code>3072</code> 字节截断的问题，并已修复；但新一轮实录仍需验证音量、发声时机、命令词区分度和阈值。</p>
+        </article>
+        <article class="info-box">
+          <h3>推荐测试窗口</h3>
+          <p>键盘触发时优先用 <code>4</code> 或 <code>5</code> 秒。<code>1</code> 到 <code>3</code> 秒只适合调试按键和超时逻辑，不适合作为稳定识别窗口。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>已完成事项</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>阶段</th>
+            <th>完成内容</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>资料整理</td>
+            <td>阅读 <code>faq.txt</code>、<code>m260c.png</code> 和 <code>res</code> 下资料；递归转换 PDF 为同目录 <code>*.pdf.txt</code>。</td>
+            <td>形成 <code>index.html</code>、<code>sdk.html</code>、<code>variants.html</code>、<code>quality.html</code> 等专题文档。</td>
+          </tr>
+          <tr>
+            <td>硬件边界</td>
+            <td>确认 M260C 是 6 麦阵列语音前端，提供 UAC 降噪音频、串口事件、唤醒角度和离线/在线 SDK。</td>
+            <td>装车时重点关注 5V 供电、USB 线损、电机噪声、扬声器回声和音频/串口同时可用。</td>
+          </tr>
+          <tr>
+            <td>版本选择</td>
+            <td>区分不依赖小车版和依赖小车版。</td>
+            <td>当前采用不依赖小车版；厂家“小车”指轮趣完整 ROS 移动机器人平台，不是任意四轮车。</td>
+          </tr>
+          <tr>
+            <td>离线工作区</td>
+            <td>建立 <code>m260c_offline_dev</code>，放入 <code>wheeltec_mic_ros2</code>、<code>wheeltec_mic_msg</code>、<code>serial_ros2</code>。</td>
+            <td>SDK 源码与现有项目隔离，后续自定义服务可以放在同一工作区或独立包中。</td>
+          </tr>
+          <tr>
+            <td>编译环境</td>
+            <td>确认 ROS2 Humble、colcon、ALSA 工具和开发依赖。</td>
+            <td><code>wheeltec_mic_ros2</code> 已成功编译；最近一次键盘触发改动后也编译通过。</td>
+          </tr>
+          <tr>
+            <td>WSL 设备</td>
+            <td>通过 Windows 宿主机和 WSL 的 USB/音频桥接确认 M260C 音频端点。</td>
+            <td><code>arecord -l</code> 可见 <code>XFMDPV0018</code>，工作采集设备为 <code>hw:0,0</code> 或 <code>hw:CARD=XFMDPV0018,DEV=0</code>。</td>
+          </tr>
+          <tr>
+            <td>录音保存</td>
+            <td>用 <code>arecord</code> 保存 16kHz、16-bit、单声道 WAV。</td>
+            <td>确认 WSL 到 M260C 的基本 UAC 录音链路可用。</td>
+          </tr>
+          <tr>
+            <td>离线资源</td>
+            <td>替换 <code>common.jet</code>，统一 APPID 为 <code>c176cf9d</code>。</td>
+            <td>源码资源、安装树资源和根目录资源哈希一致；资源初始化不再是当前主阻塞。</td>
+          </tr>
+          <tr>
+            <td>服务识别</td>
+            <td>启动 <code>voice_control</code> 并调用 <code>/get_offline_result_srv</code>。</td>
+            <td>用户复测已得到 <code>result='ok'</code> 和 <code>text='小车停'</code>；后续又多次识别出 <code>小车前进</code>。</td>
+          </tr>
+          <tr>
+            <td>11212 排查</td>
+            <td>区分真正的 <code>fail_reason :11212</code> 和服务响应里的合并提示。</td>
+            <td>启动阶段直接报 <code>11212</code> 才按资源/授权错误处理；服务响应中的 <code>low_confidence error or 11212...</code> 多数先按低置信度处理。</td>
+          </tr>
+          <tr>
+            <td>单节点原则</td>
+            <td>整理 <code>ros2 node list</code>、<code>ros2 service list</code>、<code>ps</code>、<code>fuser</code> 检查方法。</td>
+            <td>人工测试时只保留一个 <code>voice_control</code>，避免旧终端节点接走服务或抢占声卡。</td>
+          </tr>
+          <tr>
+            <td>声卡占用</td>
+            <td>排查 <code>Device or resource busy</code>。</td>
+            <td>已新增 <code>m260c_offline_dev/scripts/m260c_audio_recover.sh</code>：先清理可见的识别/录音进程；必要时重置 <code>2207:0001 Digital_Array_Mic</code> 音频端点。当前 <code>3-1</code> 已恢复为 <code>Attached</code>，<code>arecord -l</code> 显示 <code>Subdevices: 1/1</code>。</td>
+          </tr>
+          <tr>
+            <td>键盘触发</td>
+            <td>为 <code>voice_control</code> 增加 TTY 数字键触发：<code>1</code> 到 <code>9</code> 对应 N 秒识别，<code>q</code> 退出。</td>
+            <td>键盘触发与 ROS2 service 共用识别锁；并发请求会返回 <code>recognition already running</code>。</td>
+          </tr>
+          <tr>
+            <td>离线识别机制</td>
+            <td>新增 <code>docs/offline_recognition_service.html</code>。</td>
+            <td>集中整理 service 接口、ALSA/VAD/BNF/置信度机制、<code>common.jet</code> 与 APPID 限制、本地文件清单、新指令流程、识别率优化和本人语料录制方法。</td>
+          </tr>
+          <tr>
+            <td>命令语料</td>
+            <td>新增 <code>m260c_offline_dev/scripts/record_bnf_command_samples.sh</code>。</td>
+            <td>可按核心 16 条命令或当前 BNF 全量 64 条命令批量录制本人 WAV，并生成 <code>manifest.tsv</code>，用于后续回归测试和混淆矩阵。</td>
+          </tr>
+          <tr>
+            <td>文件直送识别</td>
+            <td>新增 <code>offline_file_recognize</code>，把已有 WAV 抽成 PCM 后直接送入 SDK <code>run_asr()</code>。</td>
+            <td>验证 <code>feedback_voice</code> 下 45 个 WAV 各 3 轮：同一文件状态和文本无漂移；<code>car_front.wav</code> 加 300ms 初始化缓冲后 20/20 成功，置信度 90-93。</td>
+          </tr>
+          <tr>
+            <td>实时同源诊断</td>
+            <td>分析 <code>recordings/realtime_recognition</code> 下 12 个实时 WAV、<code>manifest.tsv</code> 和离线复跑结果。</td>
+            <td>确认旧版每块只保存/送入 <code>3072</code> 字节，导致音频周期性缺片；同时实时录音 RMS 约 <code>131</code>，显著低于稳定样本约 <code>1344</code>。已新增 <a href="realtime_recognition_diagnosis.html">实时识别诊断</a>。</td>
+          </tr>
+          <tr>
+            <td>短窗口经验</td>
+            <td>根据用户实测记录 1、3、4、5 秒识别差异。</td>
+            <td><code>4</code> 到 <code>5</code> 秒更稳定；<code>1</code> 到 <code>3</code> 秒容易出现 <code>no_valid_sound</code>、低置信度或超时提示。</td>
+          </tr>
+          <tr>
+            <td>版本控制</td>
+            <td>收紧 <code>.gitignore</code>，不再忽略整个 <code>m260c_offline_dev/src</code>。</td>
+            <td>重要源码、配置、自定义程序和用于回归验证的录音样本可进入 Git；构建产物、安装产物、日志和 SDK 缓存继续忽略。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>当前代码改动</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>改动</th>
+            <th>目的</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>include/voice_control.h</code></td>
+            <td>增加键盘线程、停止标志和识别互斥锁。</td>
+            <td>支持交互式测试，同时避免服务调用和按键触发抢同一次录音。</td>
+          </tr>
+          <tr>
+            <td><code>src/voice_control.cpp</code></td>
+            <td>增加 raw terminal 读取、数字键触发、<code>q</code> 退出、并发保护、短窗口提示，并保留低置信度候选文本。</td>
+            <td>让人工测试不再依赖另开终端敲 service call；低于阈值时也能看到 SDK 候选词，但不会发布为有效命令。</td>
+          </tr>
+          <tr>
+            <td><code>src/voice_control.cpp</code></td>
+            <td>将 <code>business_data_t()</code> 从固定 <code>3 * PCM_MSG_LEN</code> 改为接收真实 <code>byte_len</code>，并让实时 WAV 留证使用同一份完整 PCM。</td>
+            <td>修复每个 ALSA 周期尾部被丢弃的问题；后续新录音不应再全部呈现 <code>pcm_bytes / chunks = 3072</code>。</td>
+          </tr>
+          <tr>
+            <td><code>src/offline_file_recognize.cpp</code></td>
+            <td>新增文件识别入口；支持 <code>--repeat</code>、WAV 格式校验、临时 PCM、TSV 输出和 300ms 初始化缓冲。</td>
+            <td>用于不依赖 <code>/dev/snd</code> 的离线回归测试，区分实时录音问题和模型/语法问题。</td>
+          </tr>
+          <tr>
+            <td><code>CMakeLists.txt</code></td>
+            <td>安装 <code>offline_file_recognize</code> 并链接 <code>offline_record_lib</code>、<code>libmsc.so</code>。</td>
+            <td>使其可以通过 <code>ros2 run wheeltec_mic_ros2 offline_file_recognize</code> 运行。</td>
+          </tr>
+          <tr>
+            <td><code>.gitignore</code></td>
+            <td>改为忽略运行产物和缓存，而不是忽略整个 SDK 源码目录。</td>
+            <td>保证后续开发的程序和 SDK 补丁能被 Git 追踪。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Git 与生成目录</h2>
+      <p><code>find . | grep "bnf"</code> 看到两个 <code>call.bnf</code> 是正常现象。ROS2/colcon 工作区有源码树和安装树两套目录：源码树是开发入口，安装树是构建后的运行副本。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>路径</th>
+            <th>作用</th>
+            <th>Git 策略</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/call.bnf</code></td>
+            <td>源配置。这里定义离线命令词语法；后续要改命令词，应改这个文件。</td>
+            <td>应进入 Git。它是可维护源码的一部分。</td>
+          </tr>
+          <tr>
+            <td><code>m260c_offline_dev/install/wheeltec_mic_ros2/share/wheeltec_mic_ros2/config/call.bnf</code></td>
+            <td>安装副本。<code>colcon build</code> 后从源码包复制到安装树，运行已安装节点时会读到它。</td>
+            <td>应忽略。它可由源码重新生成，不应手工维护。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>同理，<code>build</code>、<code>install</code>、<code>log</code>、<code>logs</code>、<code>msc</code> 都是构建、运行或缓存产物，不应提交。<code>recordings</code> 现在作为识别质量回归证据保留在 Git 中。需要修改配置时回到 <code>src</code>；修改后重新 <code>colcon build</code>，让 <code>install</code> 自动同步。</p>
+    </section>
+
+    <section class="card">
+      <h2>干净克隆能否编译</h2>
+      <p>结论：只要把当前 Git 可见的 SDK 源码和资源正常加入提交，上传后的仓库可以直接编译。不应提交 <code>build</code>、<code>install</code>、日志和缓存；它们会由 <code>colcon build</code> 重新生成。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>条件</th>
+            <th>是否可编译</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>当前已提交内容</td>
+            <td>否</td>
+            <td>如果只按当前已经提交的历史内容看，SDK 源码还没有进入提交，干净克隆不会有完整工作区。</td>
+          </tr>
+          <tr>
+            <td>当前本地工作区文件</td>
+            <td>是</td>
+            <td>本地已包含 <code>serial_ros2</code>、<code>wheeltec_mic_msg</code>、<code>wheeltec_mic_ros2</code>、离线资源、库文件和提示音。</td>
+          </tr>
+          <tr>
+            <td>把可见源码和资源正常加入 Git 后</td>
+            <td>可编译</td>
+            <td>需要提交 <code>serial_ros2</code>、<code>wheeltec_mic_msg</code>、<code>wheeltec_mic_ros2</code> 中未被忽略的源码、接口、配置、离线资源、库文件、提示音和回归录音；继续忽略 <code>build</code>、<code>install</code>、日志和缓存。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p><code>m260c_offline_dev/src/serial_ros2</code> 原来带有嵌套 <code>.git</code>，这会导致 Git 把它识别为嵌入仓库。现在内部 <code>.git</code> 已删除，<code>serial_ros2</code> 已经变成普通源码目录，后续 <code>git add</code> 会添加具体文件，而不是添加子模块入口。</p>
+      <p>已用临时空目录验证构建：<code>colcon --log-base /tmp/m260c_verify_log build --build-base /tmp/m260c_verify_build --install-base /tmp/m260c_verify_install --packages-select serial wheeltec_mic_msg wheeltec_mic_ros2</code>。结果为 <code>3 packages finished</code>；仅有厂家代码 warning，没有编译错误。</p>
+    </section>
+
+    <section class="card">
+      <h2>当前 .gitignore 判断</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>类别</th>
+            <th>当前规则</th>
+            <th>理由</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>资料包 <code>res</code></td>
+            <td>递归忽略大文件、脚本和旁支资料；只放行根目录文本、<code>m260c.png</code>、<code>res/1</code> 产品资料文本、<code>res/2</code> 离线 SDK 文本。</td>
+            <td><code>res</code> 约 1.3G，包含 PDF、ZIP、EXE、MP4、在线 AIUI、STM32、TTS、音箱、DeepSeek 等资料。当前 Git 主线只保留 M260C 硬件资料和离线 ROS2 SDK 资料的文本抽取。</td>
+          </tr>
+          <tr>
+            <td>SDK 源码 <code>m260c_offline_dev/src</code></td>
+            <td>不整体忽略。</td>
+            <td>这里包含后续开发会修改的 ROS2 包、消息、服务、配置、语法文件、启动文件和当前 <code>voice_control</code> 补丁。</td>
+          </tr>
+          <tr>
+            <td>SDK 运行资源</td>
+            <td>不忽略 <code>src/.../config/msc/res/asr/common.jet</code>。</td>
+            <td>这是运行离线识别需要的资源文件；根目录 <code>common.jet</code> 只是临时复制件，已忽略。</td>
+          </tr>
+          <tr>
+            <td>供应商库和提示音</td>
+            <td>不忽略 <code>src/.../lib/*.so</code> 和 <code>feedback_voice/*.wav</code>。</td>
+            <td>这些不是本机编译产物，而是 SDK 运行依赖和资源。提示音对当前手动 <code>voice_control</code> 流程不是必需，但 <code>base.launch.py</code>、<code>command_recognition</code> 和 CMake 安装规则会引用 <code>feedback_voice</code>；目录总量约 3MB，先保留比改包结构更稳。</td>
+          </tr>
+          <tr>
+            <td>ROS2 接口定义</td>
+            <td>不忽略 <code>wheeltec_mic_msg/msg</code> 和 <code>wheeltec_mic_msg/srv</code>。</td>
+            <td><code>GetOfflineResult.srv</code> 是当前识别服务的接口，其他 srv/msg 也被 CMake 和厂家节点引用。即使暂时不用全部接口，删掉或忽略其中一部分会破坏 <code>wheeltec_mic_msg</code> 的接口生成和依赖包编译。</td>
+          </tr>
+          <tr>
+            <td>SDK 内 PDF 手册</td>
+            <td>忽略 <code>m260c_offline_dev/src/**/doc/*.pdf</code>。</td>
+            <td><code>BNF Grammar Development Manual.pdf</code> 是参考资料，不参与编译、安装或运行；后续真正要维护的是 <code>config/call.bnf</code> 和文档中的整理结论。</td>
+          </tr>
+          <tr>
+            <td>构建/安装/日志</td>
+            <td>忽略 <code>build</code>、<code>install</code>、<code>log</code>、<code>logs</code>、<code>msc</code>。</td>
+            <td>这些都能重新生成，且会随机器和运行时间变化；<code>recordings</code> 例外，当前作为复现实验结果的测试输入进入 Git。</td>
+          </tr>
+          <tr>
+            <td>SDK 内运行缓存</td>
+            <td>忽略 <code>audio</code>、<code>tmp</code>、<code>config/msc/*.log</code>、<code>GrmBuilld</code>。</td>
+            <td>这些是录音样本、临时包、讯飞日志和语法构建缓存，不应作为源码维护。</td>
+          </tr>
+          <tr>
+            <td>嵌套 Git 元数据</td>
+            <td>忽略 <code>m260c_offline_dev/**/.git/</code>，并已删除 <code>serial_ros2/.git</code>。</td>
+            <td><code>serial_ros2</code> 现在作为普通供应商源码副本进入本仓库，不再作为 submodule 或嵌入仓库处理。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>当前 <code>res</code> 没有已提交文件；这里说的是未追踪文件中哪些会被 <code>git add</code> 看见。调整后，<code>res/3</code> 在线 AIUI、<code>res/4</code> STM32、<code>res/5</code> TTS、<code>res/6</code> 智能音箱、<code>res/7</code> DeepSeek 都不会从 <code>res</code> 进入 Git。</p>
+      <p><code>ch9102_udev.sh</code> 的作用是在物理 Linux 上为 CH9102 串口芯片配置 udev 规则，生成稳定的串口别名。它与 M260C 的串口通信有关，但不是 WSL 当前 UAC 录音识别链路必需项。<code>res</code> 里的多份 <code>ch9102_udev.sh</code> 是资料包重复拷贝，已全部忽略；真正应保留的是 SDK 源码中的 <code>m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/scripts/ch9102_udev.sh</code>。</p>
+    </section>
+
+    <section class="card">
+      <h2>仍需接受的现状</h2>
+      <ul class="compact-list">
+        <li>当前离线 SDK 是命令词识别，不是自由听写；必须说 <code>call.bnf</code> 里的固定命令。</li>
+        <li><code>no_valid_sound</code> 通常表示 VAD 没有判定出有效人声，不等同于麦克风完全失效。</li>
+        <li><code>low_confidence...</code> 通常表示录到了声音但没有稳定命中语法，可能由命令词相近、环境噪声、说话窗口不完整或阈值过高引起。</li>
+        <li>本轮实时旧样本还包含程序截断和音量过低两个因素；需要用已修复版本重新录一批 4 到 5 秒样本再判断剩余问题。</li>
+        <li>低置信度候选词现在会显示在终端和 service 响应的 <code>text</code> 字段中；只要 <code>result='fail'</code>，控制层就不应执行该候选命令。</li>
+        <li>服务响应中的 <code>low_confidence error or 11212_license_expired_error</code> 是厂家代码合并提示，不应直接当作真正 11212。</li>
+        <li>短窗口下出现时长上限提示，是超时线程按配置结束录音，不是数组越界或内存越界。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>下一步建议</h2>
+      <ol class="compact-list">
+        <li>固定 <code>time_per_order=5</code>，对 <code>小车前进</code>、<code>小车后退</code>、<code>小车停</code> 各做 10 次记录。</li>
+        <li>记录每次的识别文本、置信度、是否 <code>no_valid_sound</code>、说话距离和环境噪声。</li>
+        <li>用 <code>offline_file_recognize</code> 跑刚录的本人样本，生成每条命令的成功率、误识别文本和置信度区间。</li>
+        <li>如果命令之间混淆明显，改 <code>call.bnf</code>，把命令词换成更有差异的短语。</li>
+        <li>在识别稳定后新增自己的控制服务：把识别文本映射为受限命令对象，再调用四轮车控制接口。</li>
+        <li>迁移到开发机/小车主控后，按 <code>quality.html</code> 做供电、USB、音频质量和长期运行测试。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

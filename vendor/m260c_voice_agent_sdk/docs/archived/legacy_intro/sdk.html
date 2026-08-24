@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C SDK 流程</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C SDK 流程</h1>
+    <p>按 WSL 先开发、迁移后硬件联调的策略整理。这里不把所有资料堆在一起，只保留安装、配置、运行和资源占用的关键路径。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html" aria-current="page">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>WSL 阶段策略</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>先做软件闭环</h3>
+          <p>WSL 阶段优先写 ROS2 节点、服务接口、识别文本解析、命令状态机、动作白名单和日志。输入可以先用录音文件、模拟串口 JSON 或手动发布话题。</p>
+        </article>
+        <article class="info-box">
+          <h3>暂缓真机依赖</h3>
+          <p>资料针对物理 Linux/虚拟机，不是 WSL。WSL 下 USB 音频和串口透传需要额外验证，且不应阻塞核心程序设计。</p>
+        </article>
+        <article class="info-box">
+          <h3>迁移后验证</h3>
+          <p>迁移到开发机或小车主控后，再集中处理 <code>/dev/wheeltec_mic</code>、<code>/dev/wheeltec_mic_virtual</code>、UAC 录音设备、声卡输出和供电稳定性。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>离线 ROS2 SDK</h2>
+      <ol class="compact-list">
+        <li>解压不依赖小车版：<code>res/2.../ROS2_SDK/不依赖小车ROS包/wheeltec_mic.zip</code>。</li>
+        <li>同时准备依赖包：<code>serial_ros2.zip</code> 和 <code>wheeltec_mic_msg</code>。</li>
+        <li>在物理 Linux/迁移环境中运行 <code>ch9102_udev.sh</code> 配置串口别名。新版 M2 通常有真实串口 <code>wheeltec_mic</code> 和虚拟串口 <code>wheeltec_mic_virtual</code>。</li>
+        <li>安装 <code>cJSON</code>，必要时安装 <code>libsamplerate0-dev</code>。</li>
+        <li>选择 x64 或 arm64 的 <code>.so</code>，复制到 <code>/usr/lib</code>，并确认 <code>CMakeLists.txt</code> 链接的是当前架构。</li>
+        <li>配置离线资源路径、<code>appid</code>、<code>use_mode=NEW_M2</code>、串口名、<code>confidence_threshold</code>、<code>time_per_order</code>。</li>
+        <li>编译：<code>colcon build --packages-select serial</code>，<code>colcon build --packages-select wheeltec_mic_msg</code>，<code>colcon build --packages-select wheeltec_mic_ros2</code>。</li>
+        <li>运行：<code>ros2 launch wheeltec_mic_ros2 base.launch.py</code> 和 <code>ros2 launch wheeltec_mic_ros2 mic_init.launch.py</code>。</li>
+      </ol>
+      <p>离线版适合第一阶段，因为它不依赖网络，命令词集合可控。资料说明命令词最大长度为 16 个汉字，需要先构建语法并指定语法资源。</p>
+    </section>
+
+    <section class="card">
+      <h2>在线 AIUI 与大模型</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>模块</th>
+            <th>步骤</th>
+            <th>适合阶段</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>AIUI 在线识别/TTS</td>
+            <td>解压 <code>wheeltec_mic_aiui.zip</code>，配置 <code>cJSON</code>、<code>libsamplerate0-dev</code>、架构匹配 so、AIUI <code>cfg</code> 中的 APPID/KEY，并设置 <code>NEW_M2</code>。</td>
+            <td>离线控制闭环稳定后。</td>
+          </tr>
+          <tr>
+            <td>Ollama/DeepSeek</td>
+            <td>启动 <code>ollama_ros_chat</code>，本地模型默认地址为 <code>http://localhost:11434/v1</code>；在线模型可切换到通义千问兼容接口，配置 <code>base_url</code>、<code>api_key</code>、<code>use_model</code>。</td>
+            <td>问答、复杂意图理解、非实时交互。</td>
+          </tr>
+          <tr>
+            <td>TTS 单独生成</td>
+            <td>解压 <code>tts_make_ros2.zip</code>，配置 so 和 <code>tts_params.yaml</code>，运行 <code>ros2 launch tts tts_make.launch.py</code>。</td>
+            <td>提示音和固定播报。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>资源占用</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>资源</th>
+            <th>已知占用</th>
+            <th>含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>离线 ROS2 不依赖小车包</td>
+            <td>约 29.6MB</td>
+            <td>第一阶段建议使用。</td>
+          </tr>
+          <tr>
+            <td>离线 ROS2 依赖小车包</td>
+            <td>约 29.0MB</td>
+            <td>包含轮趣小车控制逻辑，个人开发未必需要。</td>
+          </tr>
+          <tr>
+            <td>在线 AIUI ROS2 不依赖小车包</td>
+            <td>约 20.6MB</td>
+            <td>需要 AIUI 账号、APPID/KEY 和网络能力。</td>
+          </tr>
+          <tr>
+            <td>在线 AIUI ROS2 依赖小车包</td>
+            <td>约 162.6MB</td>
+            <td>比不依赖版大很多，包含更多小车相关集成内容。</td>
+          </tr>
+          <tr>
+            <td>TTS ROS2 包</td>
+            <td>约 34.4MB</td>
+            <td>适合独立生成播报音频。</td>
+          </tr>
+          <tr>
+            <td>本地 DeepSeek/Ollama 模型</td>
+            <td>资料未包含，实际通常为数 GB 到十几 GB</td>
+            <td>运行时主要消耗 CPU/GPU/RAM，不适合作为第一阶段控制链路依赖。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>资料没有给出 SDK 运行时 CPU、内存、延迟的定量指标。这些指标需要在目标开发机上用实际节点和实际模型测量。</p>
+    </section>
+  </main>
+</body>
+</html>

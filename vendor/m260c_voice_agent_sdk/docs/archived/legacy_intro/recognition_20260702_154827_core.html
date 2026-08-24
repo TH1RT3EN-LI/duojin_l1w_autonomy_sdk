@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>20260702_154827_core 样本识别报告</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>20260702_154827_core 样本识别报告</h1>
+    <p>对 <code>m260c_offline_dev/recordings/command_samples/20260702_154827_core</code> 中 16 条本人录音做离线文件识别。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html" aria-current="page">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>结论</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>服务稳定</h3>
+          <p>16 个 WAV 每个重复识别 3 次，共 48 次，全部返回 <code>ok</code>，没有 <code>no_valid_sound</code>，也没有低置信度失败。</p>
+        </article>
+        <article class="info-box">
+          <h3>文本正确率</h3>
+          <p>按 manifest 目标文本计算，14/16 条完全正确。两条稳定误识别：<code>J</code> 被识别成 <code>K</code>，<code>O</code> 被识别成 <code>Q</code>。</p>
+        </article>
+        <article class="info-box">
+          <h3>一致性</h3>
+          <p>同一文件三轮识别文本一致，置信度波动很小。问题更像命令词可分性或录音内容问题，不像随机模型不稳定。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>执行命令</h2>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 3 \
+  $(find recordings/command_samples/20260702_154827_core -maxdepth 1 -type f -name '*.wav' | sort)</code></pre>
+      <p>主日志：<code>m260c_offline_dev/logs/recognition/offline_file_command_samples_20260702_154827_core_3x.tsv</code></p>
+      <p>误识别复测日志：<code>m260c_offline_dev/logs/recognition/offline_file_command_samples_20260702_154827_core_mismatch_no_silence_3x.tsv</code></p>
+    </section>
+
+    <section class="card">
+      <h2>逐条结果</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>目标文本</th>
+            <th>识别文本</th>
+            <th>置信度</th>
+            <th>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>001_r01.wav</code></td>
+            <td>小车前进</td>
+            <td>小车前进</td>
+            <td>94-94</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>002_r01.wav</code></td>
+            <td>小车后退</td>
+            <td>小车后退</td>
+            <td>94-95</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>003_r01.wav</code></td>
+            <td>小车停</td>
+            <td>小车停</td>
+            <td>80-81</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>004_r01.wav</code></td>
+            <td>小车左转</td>
+            <td>小车左转</td>
+            <td>84-84</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>005_r01.wav</code></td>
+            <td>小车右转</td>
+            <td>小车右转</td>
+            <td>50-51</td>
+            <td>正确，置信度偏低</td>
+          </tr>
+          <tr>
+            <td><code>006_r01.wav</code></td>
+            <td>小车过来</td>
+            <td>小车过来</td>
+            <td>82-84</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>007_r01.wav</code></td>
+            <td>小车休眠</td>
+            <td>小车休眠</td>
+            <td>81-82</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>008_r01.wav</code></td>
+            <td>小车自主建图</td>
+            <td>小车自主建图</td>
+            <td>51-52</td>
+            <td>正确，置信度偏低</td>
+          </tr>
+          <tr>
+            <td><code>009_r01.wav</code></td>
+            <td>小车导航</td>
+            <td>小车导航</td>
+            <td>71-72</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>010_r01.wav</code></td>
+            <td>小车雷达跟随</td>
+            <td>小车雷达跟随</td>
+            <td>49-50</td>
+            <td>正确，置信度偏低</td>
+          </tr>
+          <tr>
+            <td><code>011_r01.wav</code></td>
+            <td>小车去I点</td>
+            <td>小车去I点</td>
+            <td>59-60</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>012_r01.wav</code></td>
+            <td>小车去J点</td>
+            <td>小车去K点</td>
+            <td>55-55</td>
+            <td>误识别</td>
+          </tr>
+          <tr>
+            <td><code>013_r01.wav</code></td>
+            <td>小车去K点</td>
+            <td>小车去K点</td>
+            <td>53-53</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>014_r01.wav</code></td>
+            <td>小车去O点</td>
+            <td>小车去Q点</td>
+            <td>45-46</td>
+            <td>误识别</td>
+          </tr>
+          <tr>
+            <td><code>015_r01.wav</code></td>
+            <td>小车去P点</td>
+            <td>小车去P点</td>
+            <td>60-62</td>
+            <td>正确</td>
+          </tr>
+          <tr>
+            <td><code>016_r01.wav</code></td>
+            <td>小车去Q点</td>
+            <td>小车去Q点</td>
+            <td>55-58</td>
+            <td>正确</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>判断</h2>
+      <p>这批本人录音已经足够说明文件输入识别链路稳定：同一 WAV 重复识别不会在 <code>ok</code>、<code>low_confidence</code>、<code>no_valid_sound</code> 之间随机跳动。</p>
+      <p>真正需要处理的是语法内的近音混淆。<code>J/K</code> 和 <code>O/Q</code> 都是孤立字母点位，识别区分度不如“去一号点、去二号点”或“去甲点、去乙点”这类更有差异的中文短语。后续如果点位命令要真正驱动车辆，建议先重命名点位词，再重新录样本测试。</p>
+      <p>也不能排除录制时实际说成了目标以外的字母；这两条样本值得重新录一遍。如果重录后仍然稳定错，优先修改 <code>call.bnf</code> 中的点位命名。</p>
+    </section>
+  </main>
+</body>
+</html>

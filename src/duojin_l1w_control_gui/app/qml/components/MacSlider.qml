@@ -1,18 +1,19 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 
 Slider {
     id: root
 
     property var theme
 
-    implicitHeight: 28
+    implicitHeight: 36
+    focusPolicy: Qt.StrongFocus
 
     background: Rectangle {
         x: root.leftPadding
         y: root.topPadding + root.availableHeight / 2 - height / 2
         implicitWidth: 180
-        implicitHeight: 5
+        implicitHeight: root.activeFocus ? 5 : 4
         width: root.availableWidth
         height: implicitHeight
         radius: height / 2
@@ -33,15 +34,11 @@ Slider {
         implicitHeight: 20
         radius: width / 2
         color: theme.control
-        border.color: theme.borderStrong
-        border.width: 1
+        border.color: root.activeFocus ? theme.accent : theme.borderStrong
+        border.width: root.activeFocus ? 2 : 1
+        scale: root.pressed ? 1.08 : 1
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 4
-            radius: width / 2
-            color: root.pressed ? theme.accent : "transparent"
-        }
+        Behavior on scale { ScaleAnimator { duration: 100 } }
+
     }
 }
-

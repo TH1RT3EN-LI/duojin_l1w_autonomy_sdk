@@ -1,0 +1,6 @@
+{
+  "adapter": {
+    "type": "jsonl_handoff",
+    "path": "logs/action_handoff/actions.jsonl"
+  }
+}

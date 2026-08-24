@@ -1,113 +1,23 @@
 #include <QGuiApplication>
-#include <QEvent>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQuick3D/qtquick3dglobal.h>
 #include <QQuickStyle>
-#include <QResizeEvent>
-#include <QTimer>
-#include <QWindow>
-
-#include <algorithm>
-#include <cmath>
+#include <QStandardPaths>
 
 #include "robotcontroller.h"
-
-namespace {
-
-class AspectRatioEnforcer final : public QObject
-{
-public:
-    explicit AspectRatioEnforcer(QWindow *window)
-        : QObject(window), m_window(window)
-    {
-        m_window->setMinimumSize(m_minimumSize);
-        m_window->installEventFilter(this);
-    }
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        if (watched != m_window)
-            return QObject::eventFilter(watched, event);
-
-        if (event->type() == QEvent::WindowStateChange
-            && (m_window->windowState() == Qt::WindowMaximized
-                || m_window->windowState() == Qt::WindowFullScreen)) {
-            QTimer::singleShot(0, m_window, [this] {
-                m_window->setWindowState(Qt::WindowNoState);
-                m_window->resize(m_lastValidSize);
-            });
-            return QObject::eventFilter(watched, event);
-        }
-
-        if (event->type() != QEvent::Resize)
-            return QObject::eventFilter(watched, event);
-
-        if (m_window->windowState() != Qt::WindowNoState)
-            return QObject::eventFilter(watched, event);
-
-        const auto *resizeEvent = static_cast<QResizeEvent *>(event);
-        const QSize targetSize = constrainedSize(resizeEvent->size());
-        if (targetSize == resizeEvent->size()) {
-            m_lastValidSize = targetSize;
-            return QObject::eventFilter(watched, event);
-        }
-
-        m_pendingSize = targetSize;
-        if (!m_resizeQueued) {
-            m_resizeQueued = true;
-            QTimer::singleShot(0, m_window, [this] {
-                m_resizeQueued = false;
-                if (m_window->windowState() == Qt::WindowNoState
-                    && m_window->size() != m_pendingSize) {
-                    m_lastValidSize = m_pendingSize;
-                    m_window->resize(m_pendingSize);
-                }
-            });
-        }
-
-        return QObject::eventFilter(watched, event);
-    }
-
-private:
-    QSize constrainedSize(const QSize &requested) const
-    {
-        const int requestedWidth = std::max(requested.width(), m_minimumSize.width());
-        const int requestedHeight = std::max(requested.height(), m_minimumSize.height());
-
-        QSize fromWidth(requestedWidth,
-                        qRound(static_cast<double>(requestedWidth) / m_aspectRatio));
-        QSize fromHeight(qRound(static_cast<double>(requestedHeight) * m_aspectRatio),
-                         requestedHeight);
-
-        const auto squaredDistance = [&requested](const QSize &candidate) {
-            const qint64 dx = candidate.width() - requested.width();
-            const qint64 dy = candidate.height() - requested.height();
-            return dx * dx + dy * dy;
-        };
-
-        QSize result = squaredDistance(fromWidth) <= squaredDistance(fromHeight)
-                           ? fromWidth
-                           : fromHeight;
-        if (result.width() < m_minimumSize.width()
-            || result.height() < m_minimumSize.height()) {
-            result = m_minimumSize;
-        }
-        return result;
-    }
-
-    QWindow *m_window = nullptr;
-    const QSize m_minimumSize = QSize(1120, 700);
-    const double m_aspectRatio = 1.6;
-    QSize m_pendingSize;
-    QSize m_lastValidSize = QSize(1280, 800);
-    bool m_resizeQueued = false;
-};
-
-} // namespace
+#include "rtspvideoplayer.h"
+#include "scenegeometry.h"
+#include "slamcontroller.h"
 
 int main(int argc, char *argv[])
 {
+    qml_register_types_QtQuick3D();
+    qmlRegisterType<RtspVideoPlayer>("DuoJin.Video", 1, 0, "RtspVideoPlayer");
     QGuiApplication::setOrganizationName(QStringLiteral("DuoJin Robotics"));
     QGuiApplication::setOrganizationDomain(QStringLiteral("duojin.local"));
     QGuiApplication::setApplicationName(QStringLiteral("L1W Console"));
@@ -115,9 +25,70 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    RobotController robotController;
+    QCommandLineParser commandLine;
+    commandLine.setApplicationDescription(QStringLiteral("DuoJin L1W control console"));
+    commandLine.addHelpOption();
+    commandLine.addVersionOption();
+    const QCommandLineOption configOption(
+        {QStringLiteral("c"), QStringLiteral("config")},
+        QStringLiteral("Load and save settings using this INI file."),
+        QStringLiteral("file"));
+    commandLine.addOption(configOption);
+    commandLine.process(app);
+
+    QString configFilePath = commandLine.value(configOption);
+    if (configFilePath.isEmpty())
+        configFilePath = qEnvironmentVariable("DUOJIN_L1W_CONFIG");
+    if (configFilePath.isEmpty()) {
+        QString configDirectory =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        if (configDirectory.isEmpty())
+            configDirectory = QDir::home().filePath(QStringLiteral(".config/duojin-l1w"));
+        configFilePath = QDir(configDirectory).filePath(QStringLiteral("l1w-console.ini"));
+    }
+    configFilePath = QFileInfo(configFilePath).absoluteFilePath();
+
+    RobotController robotController(configFilePath);
+    SceneGeometry worldPointGeometry(SceneGeometry::Primitive::Points);
+    SceneGeometry accumulatedPointGeometry(SceneGeometry::Primitive::Points);
+    SceneGeometry alignedPointGeometry(SceneGeometry::Primitive::Points);
+    SceneGeometry globalMapPointGeometry(SceneGeometry::Primitive::Points);
+    SceneGeometry slamPathGeometry(SceneGeometry::Primitive::LineStrip);
+    SlamController slamController(configFilePath);
+
+    QObject::connect(&slamController,
+                     &SlamController::worldCloudReady,
+                     &worldPointGeometry,
+                     &SceneGeometry::updateVertices);
+    QObject::connect(&slamController,
+                     &SlamController::accumulatedCloudReady,
+                     &accumulatedPointGeometry,
+                     &SceneGeometry::updateVertices);
+    QObject::connect(&slamController,
+                     &SlamController::alignedCloudReady,
+                     &alignedPointGeometry,
+                     &SceneGeometry::updateVertices);
+    QObject::connect(&slamController,
+                     &SlamController::globalMapCloudReady,
+                     &globalMapPointGeometry,
+                     &SceneGeometry::updateVertices);
+    QObject::connect(&slamController,
+                     &SlamController::pathReady,
+                     &slamPathGeometry,
+                     &SceneGeometry::updateVertices);
+
     QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/qml/imports"));
     engine.rootContext()->setContextProperty(QStringLiteral("robot"), &robotController);
+    engine.rootContext()->setContextProperty(QStringLiteral("slam"), &slamController);
+    engine.rootContext()->setContextProperty(QStringLiteral("worldPointGeometry"), &worldPointGeometry);
+    engine.rootContext()->setContextProperty(QStringLiteral("accumulatedPointGeometry"),
+                                             &accumulatedPointGeometry);
+    engine.rootContext()->setContextProperty(QStringLiteral("alignedPointGeometry"),
+                                             &alignedPointGeometry);
+    engine.rootContext()->setContextProperty(QStringLiteral("globalMapPointGeometry"),
+                                             &globalMapPointGeometry);
+    engine.rootContext()->setContextProperty(QStringLiteral("slamPathGeometry"), &slamPathGeometry);
 
     const QUrl mainUrl(QStringLiteral("qrc:/qml/Main.qml"));
     QObject::connect(
@@ -130,10 +101,6 @@ int main(int argc, char *argv[])
                 return;
             }
 
-            if (url == mainUrl) {
-                if (auto *window = qobject_cast<QWindow *>(object))
-                    new AspectRatioEnforcer(window);
-            }
         },
         Qt::QueuedConnection);
 

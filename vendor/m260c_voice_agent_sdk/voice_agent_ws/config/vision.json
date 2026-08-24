@@ -1,0 +1,7 @@
+{
+  "enabled": false,
+  "source": "static_file",
+  "snapshot_path": "config/sample_camera.jpg",
+  "command": [],
+  "timeout_s": 5
+}

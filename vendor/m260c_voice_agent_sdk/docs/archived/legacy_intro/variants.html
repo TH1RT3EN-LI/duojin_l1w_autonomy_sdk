@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>不依赖小车版与依赖小车版</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>不依赖小车版与依赖小车版</h1>
+    <p>这里回答“不使用小车版”和“使用小车版”的区别，“小车”指什么，以及这对个人程序开发的实际影响。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html" aria-current="page">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>一句话结论</h2>
+      <p>“小车版”不是指 M260C 硬件不同，而是指厂家 ROS 功能包是否预先接入轮趣科技自家的移动机器人底盘、雷达、导航和动作控制节点。个人开发自己的程序时，优先使用“不依赖小车版”，再把识别结果接入自己的控制层。</p>
+    </section>
+
+    <section class="card">
+      <h2>“小车”指什么</h2>
+      <p>资料中的“小车”指轮趣科技已经集成好的 ROS/ROS2 移动机器人平台。它通常包含底盘运动控制、雷达、导航、避障、跟随、语音反馈和若干演示节点。文档里出现的“小车前进”“小车左转”“雷达跟随”“单点导航”等命令，都是围绕这个厂家平台预设的。</p>
+      <p>因此，“依赖小车版”依赖的是厂家已有机器人软件栈和节点接口，不是依赖一个抽象概念上的任意四轮车。</p>
+    </section>
+
+    <section class="card">
+      <h2>核心区别</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>不依赖小车版</th>
+            <th>依赖小车版</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>目标</td>
+            <td>保留语音识别框架、声源角度、识别文本和播报反馈。</td>
+            <td>在语音识别基础上，直接控制厂家小车动作和功能节点。</td>
+          </tr>
+          <tr>
+            <td>默认动作</td>
+            <td>没有强绑定厂家底盘动作。需要开发者自己把识别文本映射到业务命令。</td>
+            <td>包含前进、后退、左转、右转、停止、寻找声源、雷达跟随、单点导航等预设动作。</td>
+          </tr>
+          <tr>
+            <td>依赖范围</td>
+            <td>依赖语音 SDK、消息包、串口包、音频和识别资源。</td>
+            <td>额外依赖厂家小车底层、雷达、导航、节点反馈和车型参数。</td>
+          </tr>
+          <tr>
+            <td>迁移难度</td>
+            <td>更容易迁移到自己的项目，因为输出更接近“识别结果”和“事件”。</td>
+            <td>迁移前必须拆掉或替换厂家小车接口，否则容易编译通过但运行时缺节点、缺话题、缺参数。</td>
+          </tr>
+          <tr>
+            <td>适合谁</td>
+            <td>自己做四轮车、自己定义控制接口、先在 WSL 开发的人。</td>
+            <td>直接购买或使用轮趣完整小车平台，希望快速演示语音控车的人。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>对个人开发的作用</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>使用不依赖版</h3>
+          <p>把厂家功能包当作语音前端：唤醒、录音、识别、声源角度、播报。你自己的程序负责把识别文本解析成命令对象，再决定是否发布到底盘、机械臂、导航或其他接口。</p>
+        </article>
+        <article class="info-box">
+          <h3>参考依赖版</h3>
+          <p>依赖版可以当作样例库阅读，学习厂家如何把“小车前进”“停止运动”“雷达跟随”等语音命令接到 ROS2 节点。但不要直接把它作为自己项目的基础。</p>
+        </article>
+        <article class="info-box">
+          <h3>自己做适配层</h3>
+          <p>建议建立独立包，例如 <code>voice_command_bridge</code>。它只接受识别文本和声源事件，输出你自己的 <code>VoiceIntent</code>、服务调用或控制话题。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>推荐架构</h2>
+      <ol class="compact-list">
+        <li>M260C/SDK 节点只负责语音输入、唤醒事件、识别文本、播报。</li>
+        <li>个人解析节点把文本转为结构化意图，例如 <code>MOVE_FORWARD</code>、<code>STOP</code>、<code>TURN_LEFT</code>、<code>FOLLOW_ME</code>。</li>
+        <li>安全节点检查当前状态、电池、电机使能、急停、障碍物、命令冷却时间。</li>
+        <li>底盘适配节点把通过检查的意图转换成你自己的控制接口。</li>
+        <li>任何大模型输出都只能进入意图候选层，不能直接发布运动控制。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>当前取舍</h2>
+      <p>在 WSL 阶段，选择不依赖小车版更符合目标：它把语音系统和底盘系统解耦，便于先开发个人程序。依赖小车版留作参考，等你确定自己的四轮车底盘接口后，再选择性借鉴它的命令匹配、语音反馈和节点启动方式。</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,350 @@
+WSL + usbipd + M260C 声音设备调试记录
+生成时间：2026-06-22
+
+一、最终结论
+
+1. 原始问题不是 usbipd 本身，而是默认 WSL 内核没有启用 Linux 声音子系统：
+   /proc/config.gz 中显示：
+   # CONFIG_SOUND is not set
+
+2. 已编译并启用自定义 WSL 内核，当前 WSL 内核为：
+   5.15.153.1-microsoft-standard-WSL2+
+
+   关键配置已经启用：
+   CONFIG_SOUND=y
+   CONFIG_SND=y
+   CONFIG_SND_USB_AUDIO=y
+   CONFIG_USBIP_VHCI_HCD=y
+
+3. M260C 正确接法下，转接板 Type-C 接电脑后，Windows/usbipd 枚举出：
+   3-1  2207:0001  ADB Interface, Digital_Array_Mic
+   3-3  1a86:55d4  USB-Enhanced-SERIAL CH9102 (COM9)
+
+4. WSL 中成功识别麦克风：
+   card 0: XFMDPV0018 [XFM-DP-V0.0.18]
+   /dev/snd/pcmC0D0c
+   /dev/ttyACM0
+
+5. 录音测试成功：
+   arecord -D hw:0,0 -d 3 -c 1 -r 16000 -f S16_LE /tmp/m260c-test.wav
+
+   生成文件：
+   /tmp/m260c-test.wav
+   WAVE audio, Microsoft PCM, 16 bit, mono 16000 Hz
+
+
+二、重要硬件判断
+
+最初接入的 USB 设备是：
+   1-2  0d8c:0012  USB Audio Device, USB 输入设备
+
+它在 Windows 侧表现为：
+   扬声器 (USB Audio Device)
+
+它在 Linux/WSL 侧表现为：
+   C-Media Electronics Inc. USB Audio Device
+   只有 playback：
+     /dev/snd/pcmC0D0p
+   没有 capture：
+     没有 /dev/snd/pcmC0D0c
+     arecord -l 无录音设备
+
+USB 描述符也确认它只有音频 OUT endpoint：
+   Endpoint: 0x01 OUT
+
+因此 0d8c:0012 是 USB 免驱声卡/扬声器播放端，不是 M260C 的麦克风采集端。
+
+后来发现 FFC 没插好，并且应将 M260C 转接板 Type-C 直接接到电脑。
+正确接法后出现了：
+   2207:0001  ADB Interface, Digital_Array_Mic
+   1a86:55d4  CH9102 serial
+
+这才是 M260C 麦克风/串口链路。
+
+
+三、自定义 WSL 内核编译过程
+
+当前 WSL 版本/内核最初状态：
+   wsl --version
+   uname -a
+
+关键输出：
+   Linux ... 5.15.153.1-microsoft-standard-WSL2
+
+检查内核配置：
+   zcat /proc/config.gz | grep -E '^(# )?CONFIG_(SOUND|SND|SND_USB_AUDIO|USBIP|USBIP_VHCI_HCD)'
+
+原始关键结果：
+   # CONFIG_SOUND is not set
+   CONFIG_USBIP_CORE=y
+   CONFIG_USBIP_VHCI_HCD=y
+
+安装构建依赖：
+   apt-get update
+   DEBIAN_FRONTEND=noninteractive apt-get install -y flex bison bc dwarves
+
+源码目录：
+   ~/wsl-kernel-build/WSL2-Linux-Kernel-5.15.153.1
+
+查询匹配 tag：
+   git ls-remote --tags https://github.com/microsoft/WSL2-Linux-Kernel.git 'refs/tags/linux-msft-wsl-5.15.153*'
+
+匹配 tag：
+   linux-msft-wsl-5.15.153.1
+
+克隆源码：
+   cd ~/wsl-kernel-build
+   git clone --depth 1 --branch linux-msft-wsl-5.15.153.1 https://github.com/microsoft/WSL2-Linux-Kernel.git WSL2-Linux-Kernel-5.15.153.1
+
+注意：这次 clone 被工具超时中断过，导致工作树不完整。
+修复方式：
+   cd ~/wsl-kernel-build/WSL2-Linux-Kernel-5.15.153.1
+   git checkout -f HEAD
+
+生成配置并启用声音：
+   cd ~/wsl-kernel-build/WSL2-Linux-Kernel-5.15.153.1
+   zcat /proc/config.gz > .config
+   scripts/config --enable SOUND --enable SND --enable SND_TIMER --enable SND_PCM --enable SND_HWDEP --enable SND_RAWMIDI --enable SND_USB_AUDIO --enable SND_PCM_OSS --enable SND_MIXER_OSS --enable SND_SEQUENCER --enable SND_SEQUENCER_OSS
+   make olddefconfig
+
+验证配置：
+   grep -E '^(CONFIG_SOUND|CONFIG_SND|CONFIG_SND_USB_AUDIO|CONFIG_SND_PCM|CONFIG_SND_RAWMIDI|CONFIG_USBIP_CORE|CONFIG_USBIP_VHCI_HCD)=' .config
+
+结果：
+   CONFIG_SOUND=y
+   CONFIG_SND=y
+   CONFIG_SND_PCM=y
+   CONFIG_SND_RAWMIDI=y
+   CONFIG_SND_USB_AUDIO=y
+   CONFIG_USBIP_CORE=y
+   CONFIG_USBIP_VHCI_HCD=y
+
+编译内核：
+   make -j8 bzImage
+
+产物：
+   arch/x86/boot/bzImage
+
+复制到 Windows：
+   mkdir -p /mnt/c/Users/wuzg/wsl-kernels
+   cp ~/wsl-kernel-build/WSL2-Linux-Kernel-5.15.153.1/arch/x86/boot/bzImage /mnt/c/Users/wuzg/wsl-kernels/linux-msft-wsl-5.15.153.1-snd-usb-audio-bzImage
+
+Windows 路径：
+   C:\Users\wuzg\wsl-kernels\linux-msft-wsl-5.15.153.1-snd-usb-audio-bzImage
+
+备份原 .wslconfig：
+   C:\Users\wuzg\.wslconfig.bak-before-usb-audio-kernel
+
+.wslconfig 增加：
+   [wsl2]
+   kernel=C:\\Users\\wuzg\\wsl-kernels\\linux-msft-wsl-5.15.153.1-snd-usb-audio-bzImage
+   memory=8GB
+   processors=8
+   swap=4GB
+
+重启 WSL：
+   wsl.exe --shutdown
+
+验证新内核：
+   uname -a
+   zcat /proc/config.gz | grep -E '^(CONFIG_SOUND|CONFIG_SND|CONFIG_SND_USB_AUDIO|CONFIG_USBIP_VHCI_HCD)='
+
+结果：
+   5.15.153.1-microsoft-standard-WSL2+
+   CONFIG_SOUND=y
+   CONFIG_SND=y
+   CONFIG_SND_USB_AUDIO=y
+   CONFIG_USBIP_VHCI_HCD=y
+
+
+四、usbipd 使用过程
+
+usbipd 可执行文件路径：
+   C:\Program Files\usbipd-win\usbipd.exe
+
+查看设备：
+   & "C:\Program Files\usbipd-win\usbipd.exe" list
+
+最初错误接法/扬声器端：
+   1-2  0d8c:0012  USB Audio Device, USB 输入设备  Shared
+
+正确接法/M260C Type-C 接电脑后：
+   3-1  2207:0001  ADB Interface, Digital_Array_Mic       Not shared
+   3-3  1a86:55d4  USB-Enhanced-SERIAL CH9102 (COM9)      Not shared
+
+共享设备：
+   & "C:\Program Files\usbipd-win\usbipd.exe" bind --busid 3-1
+   & "C:\Program Files\usbipd-win\usbipd.exe" bind --busid 3-3
+
+保持 WSL 运行：
+   Start-Process -WindowStyle Hidden -FilePath wsl.exe -ArgumentList @('bash','-lc','sleep 600')
+
+attach 到 WSL：
+   & "C:\Program Files\usbipd-win\usbipd.exe" attach --wsl --busid 3-1
+   & "C:\Program Files\usbipd-win\usbipd.exe" attach --wsl --busid 3-3
+
+注意：usbipd attach 要求目标 WSL 发行版处于运行状态。
+如果报：
+   There is no WSL 2 distribution running
+就先启动一个 WSL 进程，例如：
+   Start-Process -WindowStyle Hidden -FilePath wsl.exe -ArgumentList @('bash','-lc','sleep 600')
+
+
+五、Linux/WSL 验证命令
+
+查看 USB：
+   lsusb
+
+正确结果：
+   Bus 001 Device ... ID 2207:0001 Fuzhou Rockchip Electronics Company XFM-DP-V0.0.18
+   Bus 001 Device ... ID 1a86:55d4 QinHeng Electronics USB Single Serial
+
+查看内核日志：
+   dmesg | grep -Ei '2207|1a86|ch910|ttyUSB|ttyACM|Digital|Array|adb|snd|audio|vhci' | tail -120
+
+关键结果：
+   usb 1-1: New USB device found, idVendor=2207, idProduct=0001
+   usb 1-2: New USB device found, idVendor=1a86, idProduct=55d4
+   cdc_acm 1-2:1.0: ttyACM0: USB ACM device
+
+查看 ALSA 声卡：
+   cat /proc/asound/cards
+   cat /proc/asound/devices
+   cat /proc/asound/card*/stream*
+   arecord -l
+
+正确结果：
+   card 0: XFMDPV0018 [XFM-DP-V0.0.18]
+   digital audio capture
+   /dev/snd/pcmC0D0c
+
+stream 信息：
+   Capture:
+     Format: S16_LE
+     Channels: 1
+     Endpoint: 0x83 IN
+     Rates: 16000
+
+查看串口：
+   ls -l /dev/ttyUSB* /dev/ttyACM* /dev/wheeltec* 2>/dev/null
+
+正确结果：
+   /dev/ttyACM0
+
+录音测试：
+   arecord -D hw:0,0 -d 3 -c 1 -r 16000 -f S16_LE /tmp/m260c-test.wav
+
+验证文件：
+   ls -lh /tmp/m260c-test.wav
+   file /tmp/m260c-test.wav
+
+正确结果：
+   WAVE audio, Microsoft PCM, 16 bit, mono 16000 Hz
+
+
+六、关于扬声器和麦克风“一根线”的判断
+
+当前硬件实际上是两条 USB 设备链路：
+
+1. M260C 转接板 Type-C：
+   - 麦克风采集
+   - ADB / Digital_Array_Mic
+   - CH9102 串口
+   - 给转接板/麦克风链路供电
+
+2. USB 免驱声卡：
+   - 扬声器播放
+   - C-Media 0d8c:0012
+   - 给 USB 声卡/扬声器链路供电
+
+软件层面不能把两个独立 USB 设备“合并成一个 USB 设备”。
+普通 USB 一分二线也不能被动合并数据链路。
+
+可行硬件方案：
+   使用带独立供电的 USB Hub 或 Type-C Dock。
+
+接法：
+   M260C 转接板 Type-C -> Hub
+   USB 免驱声卡 -> Hub
+   Hub 一根上行线 -> 电脑
+
+这样电脑只占一个物理 USB 口，但系统里仍会看到两个 USB 设备。
+WSL 中仍需分别 attach 需要直通的设备。
+
+软件折中：
+   麦克风直通给 WSL，扬声器留给 Windows。
+   如果程序走 WSLg / PulseAudio / PipeWire，播放可以转到 Windows 默认扬声器。
+   但如果 ROS/ALSA 程序必须直接打开 Linux ALSA 播放设备，则更推荐 USB Hub。
+
+
+七、值得参考的经验
+
+1. WSL 默认内核不一定有声音子系统。
+   如果 /proc/config.gz 中是：
+      # CONFIG_SOUND is not set
+   那么 usbipd attach 成功也不会有 /dev/snd 或 ALSA 声卡。
+
+2. /dev/snd 出现不等于有录音设备。
+   需要看：
+      arecord -l
+      cat /proc/asound/devices
+      cat /proc/asound/card*/stream*
+
+   playback 设备通常是：
+      pcmC0D0p
+   capture 设备通常是：
+      pcmC0D0c
+
+3. USB 描述符比设备名字更可靠。
+   0d8c:0012 叫 USB Audio Device，但实际只有 OUT endpoint，所以它只是播放端。
+   M260C 正确麦克风端是 2207:0001 XFM-DP-V0.0.18，具有 IN endpoint。
+
+4. Windows 设备管理器/音频端点也可辅助判断。
+   如果 Windows 只看到 “扬声器 (USB Audio Device)”，没有 CaptureInputterminal 或麦克风输入，WSL 一般也不会凭空出现录音端点。
+
+5. M260C 文档中的关键信息：
+   - 新版 M260C 支持 Windows & Linux，通用 UAC 协议。
+   - 常规降噪音频可用录音软件或 Linux arecord 录制。
+   - 原始 8 通道音频不能直接用普通录音软件录制，需通过 ADB/串口/工具获取。
+   - 新版 M2 系列可能有真实串口和虚拟串口。
+
+6. usbipd attach 前需要 WSL 发行版运行。
+   如果 WSL 没运行，attach 会报没有 WSL 2 distribution running。
+
+7. 当前机器上在受限环境中直接运行 wsl.exe 有时会遇到 E_ACCESSDENIED。
+   使用提升权限运行 wsl.exe 后正常。
+
+8. 编译源码可以删除。
+   源码目录约 5.3G：
+      ~/wsl-kernel-build/WSL2-Linux-Kernel-5.15.153.1
+
+   正在使用的内核文件只有约 14M：
+      C:\Users\wuzg\wsl-kernels\linux-msft-wsl-5.15.153.1-snd-usb-audio-bzImage
+
+   删除源码不会影响当前 WSL 使用该内核。
+   但如果以后要改内核配置并重编，就需要重新下载/准备源码。
+
+
+八、常用重连命令
+
+Windows PowerShell：
+
+   & "C:\Program Files\usbipd-win\usbipd.exe" list
+
+   Start-Process -WindowStyle Hidden -FilePath wsl.exe -ArgumentList @('bash','-lc','sleep 600')
+
+   & "C:\Program Files\usbipd-win\usbipd.exe" attach --wsl --busid 3-1
+   & "C:\Program Files\usbipd-win\usbipd.exe" attach --wsl --busid 3-3
+
+WSL：
+
+   lsusb
+   arecord -l
+   cat /proc/asound/cards
+   cat /proc/asound/card*/stream*
+   ls -l /dev/ttyACM* /dev/ttyUSB* /dev/wheeltec* 2>/dev/null
+
+录音：
+
+   arecord -D hw:0,0 -d 3 -c 1 -r 16000 -f S16_LE /tmp/m260c-test.wav
+

@@ -1,6 +1,10 @@
 
 #include "pcd2grid.h"
 
+#include <cmath>
+#include <filesystem>
+#include <limits>
+
 namespace robot::slam
 {
     Pcd2Grid::Pcd2Grid(const Pcd2GridOptions &options) : options_(options)
@@ -15,7 +19,19 @@ namespace robot::slam
 
         PassThroughFilter(pcd_cloud, cloud_after_pass_through);
         RadiusOutlierFilter(cloud_after_pass_through, cloud_after_radius);
+        if (cloud_after_radius->empty())
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Cannot create occupancy map: filtered PCD is empty");
+            return;
+        }
         SetMapTopicMsg(cloud_after_radius, map_topic_msg);
+        if (map_topic_msg.info.width == 0 || map_topic_msg.info.height == 0)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Cannot create occupancy map: invalid grid dimensions");
+            return;
+        }
         SavePGMAndYAML(map_topic_msg, file_name);
     }
     void Pcd2Grid::PassThroughFilter(const CloudPtr &pcd_cloud, CloudPtr &cloud_after_pass_through)
@@ -53,68 +69,134 @@ namespace robot::slam
         msg.info.map_load_time = rclcpp::Clock().now();
         msg.info.resolution = options_.map_resolution;
 
-        double x_min, x_max, y_min, y_max;
-        double z_max_grey_rate = 0.05;
-        double z_min_grey_rate = 0.95;
-        double k_line =
-            (z_max_grey_rate - z_min_grey_rate) / (options_.thre_z_max - options_.thre_z_min);
-        double b_line =
-            (options_.thre_z_max * z_min_grey_rate - options_.thre_z_min * z_max_grey_rate) /
-            (options_.thre_z_max - options_.thre_z_min);
-
-        if (cloud->points.empty())
+        if (!cloud || cloud->points.empty()
+            || !std::isfinite(options_.map_resolution)
+            || options_.map_resolution <= 0.0)
         {
-            RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "PCD is empty!");
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "PCD is empty or map resolution is invalid");
             return;
         }
 
-        for (size_t i = 0; i < cloud->points.size() - 1; i++)
+        double x_min = std::numeric_limits<double>::infinity();
+        double x_max = -std::numeric_limits<double>::infinity();
+        double y_min = std::numeric_limits<double>::infinity();
+        double y_max = -std::numeric_limits<double>::infinity();
+        for (const auto &point : cloud->points)
         {
-            if (i == 0)
-            {
-                x_min = x_max = cloud->points[i].x;
-                y_min = y_max = cloud->points[i].y;
-            }
-
-            double x = cloud->points[i].x;
-            double y = cloud->points[i].y;
-
-            if (x < x_min)
-                x_min = x;
-            if (x > x_max)
-                x_max = x;
-
-            if (y < y_min)
-                y_min = y;
-            if (y > y_max)
-                y_max = y;
+            if (!std::isfinite(point.x) || !std::isfinite(point.y))
+                continue;
+            x_min = std::min(x_min, static_cast<double>(point.x));
+            x_max = std::max(x_max, static_cast<double>(point.x));
+            y_min = std::min(y_min, static_cast<double>(point.y));
+            y_max = std::max(y_max, static_cast<double>(point.y));
+        }
+        if (!std::isfinite(x_min) || !std::isfinite(y_min))
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "PCD contains no finite XY points");
+            return;
         }
 
-        msg.info.origin.position.x = x_min;
-        // msg.info.origin.position.y = y_min;
-        int h = int((y_max - y_min) / options_.map_resolution);
-        msg.info.origin.position.y = y_max - h * options_.map_resolution;
+        const double resolution = options_.map_resolution;
+        const double origin_x = std::floor(x_min / resolution) * resolution;
+        const double origin_y = std::floor(y_min / resolution) * resolution;
+        const auto width = static_cast<std::uint64_t>(
+            std::ceil((x_max - origin_x) / resolution)) + 1U;
+        const auto height = static_cast<std::uint64_t>(
+            std::ceil((y_max - origin_y) / resolution)) + 1U;
+        constexpr std::uint64_t maximum_grid_cells = 50000000U;
+        if (width == 0 || height == 0
+            || width > std::numeric_limits<std::uint32_t>::max()
+            || height > std::numeric_limits<std::uint32_t>::max()
+            || width > maximum_grid_cells / height)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Refusing invalid or oversized occupancy grid");
+            return;
+        }
+
+        msg.info.origin.position.x = origin_x;
+        msg.info.origin.position.y = origin_y;
         msg.info.origin.position.z = 0.0;
         msg.info.origin.orientation.w = 1.0;
-
-        msg.info.width = int((x_max - x_min) / options_.map_resolution);
-        msg.info.height = int((y_max - y_min) / options_.map_resolution);
-        msg.data.resize(msg.info.width * msg.info.height);
-        msg.data.assign(msg.info.width * msg.info.height, 0);
+        msg.info.width = static_cast<std::uint32_t>(width);
+        msg.info.height = static_cast<std::uint32_t>(height);
+        msg.data.assign(static_cast<std::size_t>(width * height), -1);
 
         RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Data size: %ld", msg.data.size());
 
-        for (size_t iter = 0; iter < cloud->points.size(); iter++)
+        cv::Mat occupied_mask(
+            static_cast<int>(msg.info.height),
+            static_cast<int>(msg.info.width),
+            CV_8UC1,
+            cv::Scalar(0));
+        for (const auto &point : cloud->points)
         {
-            int i = int((cloud->points[iter].x - x_min) / options_.map_resolution);
-            if (i < 0 || i >= msg.info.width)
+            if (!std::isfinite(point.x) || !std::isfinite(point.y))
                 continue;
-
-            int j = int((cloud->points[iter].y - y_min) / options_.map_resolution);
-            if (j < 0 || j >= msg.info.height - 1)
+            const auto i = static_cast<std::int64_t>(
+                std::floor((point.x - origin_x) / resolution));
+            const auto j = static_cast<std::int64_t>(
+                std::floor((point.y - origin_y) / resolution));
+            if (i < 0 || j < 0
+                || i >= static_cast<std::int64_t>(msg.info.width)
+                || j >= static_cast<std::int64_t>(msg.info.height))
                 continue;
+            occupied_mask.at<uchar>(
+                static_cast<int>(j), static_cast<int>(i)) = 255;
+        }
 
-            msg.data[i + j * msg.info.width] = 100;
+        std::vector<cv::Point> occupied_pixels;
+        cv::findNonZero(occupied_mask, occupied_pixels);
+        if (occupied_pixels.size() < 3)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Cannot infer observed map area from fewer than "
+                         "three occupied grid cells");
+            msg.info.width = 0;
+            msg.info.height = 0;
+            msg.data.clear();
+            return;
+        }
+
+        std::vector<cv::Point> observed_hull;
+        cv::convexHull(occupied_pixels, observed_hull);
+        if (observed_hull.size() < 3
+            || std::abs(cv::contourArea(observed_hull)) < 1.0)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Cannot infer a non-degenerate observed map area");
+            msg.info.width = 0;
+            msg.info.height = 0;
+            msg.data.clear();
+            return;
+        }
+
+        cv::Mat observed_mask(
+            occupied_mask.rows,
+            occupied_mask.cols,
+            CV_8UC1,
+            cv::Scalar(0));
+        cv::fillConvexPoly(
+            observed_mask, observed_hull, cv::Scalar(255), cv::LINE_8);
+        for (int row = 0; row < observed_mask.rows; ++row)
+        {
+            const auto *observed = observed_mask.ptr<uchar>(row);
+            for (int column = 0; column < observed_mask.cols; ++column)
+            {
+                if (observed[column] == 0)
+                    continue;
+                const auto index = static_cast<std::size_t>(column)
+                    + static_cast<std::size_t>(row) * msg.info.width;
+                msg.data[index] = 0;
+            }
+        }
+        for (const auto &pixel : occupied_pixels)
+        {
+            const auto index = static_cast<std::size_t>(pixel.x)
+                + static_cast<std::size_t>(pixel.y) * msg.info.width;
+            msg.data[index] = 100;
         }
     }
 
@@ -143,13 +225,26 @@ namespace robot::slam
         }
         cv::flip(image, image, 0); // resolve image mirroring issues
         std::string pgm_file = name + ".pgm";
-        cv::imwrite(pgm_file, image);
+        if (!cv::imwrite(pgm_file, image))
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Failed to save PGM file: %s", pgm_file.c_str());
+            return;
+        }
         RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Saved PGM file: %s", pgm_file.c_str());
 
         // Save YAML
         std::string yaml_file = name + ".yaml";
         std::ofstream yaml_output(yaml_file);
-        yaml_output << "image: " << options_.file_name << ".pgm" << std::endl;
+        if (!yaml_output.is_open())
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Failed to open YAML file: %s", yaml_file.c_str());
+            return;
+        }
+        const auto image_name =
+            std::filesystem::path(pgm_file).filename().string();
+        yaml_output << "image: " << image_name << std::endl;
         yaml_output << "resolution: " << msg.info.resolution << std::endl;
         yaml_output << "origin: [" << msg.info.origin.position.x << ", "
                     << msg.info.origin.position.y << ", "
@@ -158,6 +253,13 @@ namespace robot::slam
         yaml_output << "occupied_thresh: 0.65" << std::endl;
         yaml_output << "free_thresh: 0.196" << std::endl;
         yaml_output.close();
+        if (!yaml_output)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("pcd2grid"),
+                         "Failed while writing YAML file: %s",
+                         yaml_file.c_str());
+            return;
+        }
 
         RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Saved YAML file: %s", yaml_file.c_str());
     }

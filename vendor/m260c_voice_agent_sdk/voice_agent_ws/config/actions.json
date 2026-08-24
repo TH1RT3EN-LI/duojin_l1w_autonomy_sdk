@@ -1,0 +1,63 @@
+{
+  "confirmation_timeout_s": 20,
+  "adapter": {
+    "type": "mock",
+    "path": "logs/action_handoff/actions.jsonl"
+  },
+  "actions": {
+    "stop": {
+      "description": "Stop current robot motion or task immediately.",
+      "direct": true,
+      "aliases": ["stop", "halt", "emergency_stop", "停止", "停下", "别动"],
+      "parameters": {}
+    },
+    "move_forward": {
+      "description": "Move forward for a short bounded duration.",
+      "requires_confirmation": true,
+      "aliases": ["forward", "前进", "往前走", "向前"],
+      "parameters": {
+        "duration_s": {"type": "number", "min": 0.1, "max": 3.0, "default": 1.0},
+        "speed": {"type": "number", "min": 0.05, "max": 0.4, "default": 0.15}
+      }
+    },
+    "move_backward": {
+      "description": "Move backward for a short bounded duration.",
+      "requires_confirmation": true,
+      "aliases": ["back", "backward", "后退", "往后退"],
+      "parameters": {
+        "duration_s": {"type": "number", "min": 0.1, "max": 2.0, "default": 1.0},
+        "speed": {"type": "number", "min": 0.05, "max": 0.3, "default": 0.12}
+      }
+    },
+    "turn_left": {
+      "description": "Turn left in place.",
+      "requires_confirmation": true,
+      "aliases": ["left", "turn_left", "左转", "向左转"],
+      "parameters": {
+        "angle_deg": {"type": "number", "min": 5, "max": 90, "default": 30},
+        "speed": {"type": "number", "min": 0.05, "max": 0.4, "default": 0.2}
+      }
+    },
+    "turn_right": {
+      "description": "Turn right in place.",
+      "requires_confirmation": true,
+      "aliases": ["right", "turn_right", "右转", "向右转"],
+      "parameters": {
+        "angle_deg": {"type": "number", "min": 5, "max": 90, "default": 30},
+        "speed": {"type": "number", "min": 0.05, "max": 0.4, "default": 0.2}
+      }
+    },
+    "sit": {
+      "description": "Switch to a sitting pose.",
+      "requires_confirmation": true,
+      "aliases": ["sit", "坐下"],
+      "parameters": {}
+    },
+    "stand": {
+      "description": "Switch to a standing pose.",
+      "requires_confirmation": true,
+      "aliases": ["stand", "站起来", "起立"],
+      "parameters": {}
+    }
+  }
+}

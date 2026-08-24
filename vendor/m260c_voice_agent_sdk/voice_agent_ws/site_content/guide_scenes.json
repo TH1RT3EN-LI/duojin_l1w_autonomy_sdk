@@ -1,0 +1,31 @@
+{
+  "scenes": [
+    {
+      "id": "entrance",
+      "title": "入口导览",
+      "description": "进入场地后的第一段欢迎与总览说明。",
+      "text": "欢迎来到机器狗导览。接下来我会用简洁的语音介绍各个景点，并在需要时回答你的问题。",
+      "audio_file": "site_content/guide_audio/entrance.wav",
+      "duration_s": 18,
+      "tags": ["welcome"]
+    },
+    {
+      "id": "main_exhibit",
+      "title": "核心展区",
+      "description": "介绍最主要的展示点和参观重点。",
+      "text": "这里是核心展区。请留意展品的结构、材料和互动方式，它们展示了本项目最关键的技术特点。",
+      "audio_file": "site_content/guide_audio/main_exhibit.wav",
+      "duration_s": 24,
+      "tags": ["exhibit"]
+    },
+    {
+      "id": "closing",
+      "title": "结束说明",
+      "description": "导览结束时播放的总结说明。",
+      "text": "本段导览到这里结束。你可以继续选择其他景点介绍，也可以开启对话模式向我提问。",
+      "audio_file": "site_content/guide_audio/closing.wav",
+      "duration_s": 16,
+      "tags": ["closing"]
+    }
+  ]
+}

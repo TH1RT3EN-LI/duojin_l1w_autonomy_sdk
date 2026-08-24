@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>duojin_l1w_localization</name>
+  <version>0.1.0</version>
+  <description>L1W localization integration and map-to-odom correction.</description>
+
+  <maintainer email="dev@duojin.local">DuoJin Robotics</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>diagnostic_msgs</depend>
+  <depend>localization</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>robots_dog_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

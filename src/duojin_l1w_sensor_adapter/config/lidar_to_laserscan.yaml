@@ -1,0 +1,24 @@
+lidar_to_laserscan:
+  ros__parameters:
+    # Height filtering is evaluated in base_link. These conservative defaults
+    # must be checked against the measured LiDAR-to-base_link transform and the
+    # L1W body envelope before autonomous operation.
+    target_frame: base_link
+    transform_tolerance: 0.05
+    min_height: 0.05
+    max_height: 1.50
+
+    angle_min: -3.141592653589793
+    angle_max: 3.141592653589793
+    angle_increment: 0.008726646259972
+    scan_time: 0.10
+    # This must remain below every configured safety stop distance. A larger
+    # value makes a close obstacle disappear from the projected scan.
+    range_min: 0.20
+    range_max: 8.50
+    use_inf: true
+    inf_epsilon: 1.0
+
+    # Navigation needs the newest obstacle observation, not queued history.
+    # If TF is unavailable, drop the frame and let the freshness gate stop.
+    queue_size: 1

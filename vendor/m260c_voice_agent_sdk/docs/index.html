@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 语音文档入口</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 语音文档入口</h1>
+    <p>当前系统是一套机器狗导览语音后端：机器人侧负责 M260C 音频、Qwen Realtime、RAG 和日志，遥控端负责播放导览、开启对话和查看状态。</p>
+    <nav class="nav">
+      <a href="index.html" aria-current="page">入口</a>
+      <a href="README.md">总览</a>
+      <a href="architecture/README.md">架构</a>
+      <a href="operations/README.md">运行</a>
+      <a href="test/README.md">验收</a>
+      <a href="audio/README.md">音频</a>
+      <a href="android/README.md">遥控端</a>
+      <a href="archived/README.md">归档</a>
+      <a href="../VOICE_AGENT_DEPLOYMENT.md">部署说明</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>先读当前状态</h2>
+      <p><a href="architecture/current_status.md">current_status.md</a> 是理解当前任务的第一入口。它说明导览遥控、RAG 对话、WSL 到工控机部署和仍缺验收证据之间的关系。</p>
+      <p>需要修改系统边界时，再读 <a href="architecture/engineering_spec.md">engineering_spec.md</a>。需要判断能否宣称完成时，对照 <a href="architecture/completion_gates.md">completion_gates.md</a>。</p>
+    </section>
+
+    <section class="card">
+      <h2>按任务进入</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>部署到工控机</h3>
+          <p><a href="operations/robot_industrial_pc_deployment_20260803.md">部署文档</a> 说明 SSH/rsync 同步、远端目录、初始化步骤和验收顺序。</p>
+        </article>
+        <article class="info-box">
+          <h3>维护景点内容</h3>
+          <p><a href="operations/voice_agent_site_content_20260803.md">现场内容文档</a> 说明导览 WAV、景点注册表和 RAG Markdown 的组织方式。</p>
+        </article>
+        <article class="info-box">
+          <h3>验收控制面</h3>
+          <p><a href="test/voice_control_full_flow_plan_20260801.md">全流程计划</a> 覆盖导览播放、对话模式、互斥、停止和证据要求。</p>
+        </article>
+        <article class="info-box">
+          <h3>打开遥控端</h3>
+          <p><a href="android/20260803_web_remote_entry.md">7447 Web 遥控入口</a> 适合同网段快速验证；Android APK 记录仍在 <a href="android/README.md">android/</a>。</p>
+        </article>
+        <article class="info-box">
+          <h3>排查音频</h3>
+          <p><a href="audio/README.md">音频入口</a> 保留 M260C 收音实验、基线校准和供电/USB 排查方法。</p>
+        </article>
+        <article class="info-box">
+          <h3>追溯旧资料</h3>
+          <p><a href="archived/README.md">归档入口</a> 解释早期 SDK、会话记录、一次性变更整理和历史音频清单的适用边界。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>当前关键结论</h2>
+      <p>机器狗语音模块的当前产品形态是“机器人侧语音后端 + 遥控端控制入口”。语音唤醒尚未实现，打开对话模式仍由遥控完成。</p>
+      <p>过程性记录默认保留在所属主题目录。只有绝对过时、不会再作为当前工程参考的材料进入 <a href="archived/README.md">archived/</a>。</p>
+    </section>
+  </main>
+</body>
+</html>

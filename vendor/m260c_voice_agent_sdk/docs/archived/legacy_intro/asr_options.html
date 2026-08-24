@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C ASR 路线说明</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C ASR 路线说明</h1>
+    <p>解释 AIUI、通用 ASR 与当前 BNF 离线命令词线路的边界，以及轮趣/讯飞为这套设备预设的使用意图。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html" aria-current="page">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>直接结论</h2>
+      <p>当前已经跑通的 <code>common.jet + call.bnf</code> 线路不是自由听写。它是讯飞离线命令词识别能力，经轮趣封装进 M260C 的 Linux/ROS SDK，用来识别一个预先定义好的命令集合。</p>
+      <p>想让它听任意一句话并转成文字，不能靠继续扩展 BNF 解决。需要换到在线 AIUI 线路，或者把 M260C 当作普通 UAC 麦克风，接入一个通用 ASR 引擎。</p>
+    </section>
+
+    <section class="card">
+      <h2>AIUI 是什么</h2>
+      <p>AIUI 在这里指讯飞 AIUI 平台和 SDK。可以把它理解为讯飞提供的在线语音交互框架，而不是 M260C 板子内部的一个小模型，也不是一个 ROS 标准接口。</p>
+      <p>轮趣资料里写得比较直接：在线版 SDK 集成 AIUI 框架，主要使用语音听写和语音合成功能，可形成“语音转文本，再转交应用或大模型，再把回复文本合成语音”的链路。它还允许配置热词，用来提高特定词语的识别率。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>能得到什么</th>
+            <th>来自哪里</th>
+            <th>代价</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>更开放的语音听写文本</td>
+            <td>AIUI 在线语音识别/听写服务。</td>
+            <td>需要网络、AIUI 账号、APPID/KEY、<code>cfg</code> 配置和 <code>libaiui.so</code>。</td>
+          </tr>
+          <tr>
+            <td>热词增强</td>
+            <td>AIUI 平台应用配置。</td>
+            <td>仍不是硬规则，只是提高特定词命中率。</td>
+          </tr>
+          <tr>
+            <td>语音合成</td>
+            <td>AIUI/TTS 链路。</td>
+            <td>需要配置发音人、合成参数和在线服务。</td>
+          </tr>
+          <tr>
+            <td>对话或大模型回复</td>
+            <td>轮趣示例把 AIUI 识别文本接到 DeepSeek/Ollama 类服务。</td>
+            <td>工程复杂度、延迟、网络、隐私和可控性成本都更高。</td>
+          </tr>
+          <tr>
+            <td>唤醒角度</td>
+            <td>M260C/M2 系列硬件和串口/SDK事件。</td>
+            <td>这是麦克风阵列前端能力，不是 AIUI 云端模型本身。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>所以 AIUI 是否“靠谱”，要按用途判断。用于自然语言听写或问答，它比 BNF 合适；用于底盘控制，它反而需要更强的安全边界，因为开放文本更容易出现误听、歧义和不可预测输出。</p>
+    </section>
+
+    <section class="card">
+      <h2>通用 ASR 是什么</h2>
+      <p>ASR 是 Automatic Speech Recognition，自动语音识别。通用 ASR 指“不依赖预设 BNF 命令表”的语音转文字引擎：输入一段 PCM/WAV/实时音频流，输出一段尽量接近原话的文本。</p>
+      <p>这类引擎和 M260C 的关系很简单：M260C 负责把现场声音变成较干净的 UAC 音频；通用 ASR 负责把音频转成文字。它可以是云端服务，也可以是本地模型。M260C 本身不决定你必须用哪一个。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>路线</th>
+            <th>典型形态</th>
+            <th>适合用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>云端通用 ASR</td>
+            <td>讯飞 AIUI、其他云语音听写 API。</td>
+            <td>开放听写、问答、复杂自然语言输入。</td>
+          </tr>
+          <tr>
+            <td>本地通用 ASR</td>
+            <td>Whisper 类、Vosk、sherpa-onnx、PaddleSpeech 等本地识别器。</td>
+            <td>不想依赖云端、能接受本地算力消耗和模型集成成本时。</td>
+          </tr>
+          <tr>
+            <td>命令词 ASR</td>
+            <td>当前讯飞离线命令词 <code>common.jet + BNF</code>。</td>
+            <td>控制指令、小词表、高可控、离线、低算力。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>如果你的目标是“我随便说一句，系统把完整句子转文字”，那就是通用 ASR 问题。如果目标是“只允许固定命令触发小车动作”，BNF 命令词反而更稳。</p>
+    </section>
+
+    <section class="card">
+      <h2>BNF 线路来源</h2>
+      <p>BNF 线路的底层来源是讯飞离线命令词识别服务。轮趣把它打包成 Linux SDK 和 ROS/ROS2 功能包，并把 M260C 的 UAC 音频、串口事件、唤醒角度、提示音和小车控制示例接在一起。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>层级</th>
+            <th>谁提供</th>
+            <th>在本项目里是什么</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>识别引擎与资源</td>
+            <td>讯飞离线命令词识别。</td>
+            <td><code>common.jet</code>、<code>libmsc.so</code>、命令词识别接口和授权约束。</td>
+          </tr>
+          <tr>
+            <td>语法定义</td>
+            <td>开发者按 BNF 写命令词集合。</td>
+            <td><code>config/call.bnf</code>，例如 <code>小车前进</code>、<code>小车停</code>。</td>
+          </tr>
+          <tr>
+            <td>ROS 封装</td>
+            <td>轮趣科技。</td>
+            <td><code>wheeltec_mic_ros2</code>、<code>/get_offline_result_srv</code>、<code>/voice_words</code>、提示音和小车动作映射。</td>
+          </tr>
+          <tr>
+            <td>硬件前端</td>
+            <td>M260C/M2 系列麦克风阵列。</td>
+            <td>降噪 UAC 音频、唤醒/角度/串口能力。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>这也是为什么 <code>11212</code> 会出现：虽然识别发生在本地，但离线资源仍然是受 APPID 和授权期限约束的讯飞资源，不是开源永久模型。</p>
+    </section>
+
+    <section class="card">
+      <h2>本来意图</h2>
+      <p>这套设备的本来意图不是“让 M260C 自己变成通用语音大脑”。更准确地说，M260C 是远场语音前端，轮趣 SDK 给了两条上层路线。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>路线</th>
+            <th>原始意图</th>
+            <th>对个人开发的含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>离线 BNF 命令词</td>
+            <td>在没有网络或不想依赖云端时，用小词表完成机器人控制、导航、开关功能和固定交互。</td>
+            <td>适合做安全控制入口：只有语法内命令、达到置信度阈值、通过你的控制层校验后才执行。</td>
+          </tr>
+          <tr>
+            <td>在线 AIUI</td>
+            <td>需要开放听写、语音合成、问答、大模型交互时，把音频送到在线语音交互平台。</td>
+            <td>适合做人机对话入口，但控制车辆时必须再做意图解析、白名单、二次确认和失败兜底。</td>
+          </tr>
+          <tr>
+            <td>通用 ASR 自选</td>
+            <td>厂家没有强制这条路；这是你把 M260C 当好麦克风，自己选择识别后端。</td>
+            <td>最自由，也最需要自己承担模型部署、延迟、算力、准确率和接口设计。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>按当前开发目标，推荐顺序仍然是：先把 BNF 命令词控制做稳；如果要自然语言，再接一个通用 ASR 或 AIUI，把自由文本转换成受限意图；最终控制层只执行经过白名单和置信度校验的动作。</p>
+    </section>
+  </main>
+  从现代产业界来看，一个真正能够“听懂人、思考、回答人”的语音机器人，本质上已经不是一个模型，而是一条完整的人工智能流水线（AI Pipeline）。今天无论是智能音箱、汽车语音助手、银行客服、机器人、AI 眼镜，还是目前最先进的大语言模型语音模式，它们的整体架构都越来越趋于一致，只是在各个模块的能力上存在差异。
+
+如果把整个过程展开，人类说一句话，到机器人回答一句话，中间通常会经过六个主要阶段。
+
+第一步是声音采集（Audio Capture）。机器人首先并不是接收到文字，而是接收到空气中的压力波。麦克风阵列把空气振动转换成电信号，再经过模数转换（ADC，Analog-to-Digital Converter）形成 PCM 音频流。这一步通常采样率为 16 kHz、24 kHz 或 48 kHz，位深一般是 16 bit 或 24 bit。你前面研究过 PCM，因此可以把这一层理解为整个系统唯一接触现实世界的位置，后面所有智能都建立在 PCM 数据之上。
+
+真正成熟的产品通常不会只有一个麦克风，而是采用麦克风阵列（Microphone Array）。这样能够利用波束形成（Beamforming）技术，让机器人知道声音来自哪个方向，同时抑制其他方向的噪声。例如会议系统可能有四到八个麦克风，高端机器人甚至十几个麦克风，通过数字信号处理形成一个动态指向性的“电子耳朵”。
+
+随后进入第二步，即前端语音处理（Speech Front End）。这一层完全属于数字信号处理（DSP，Digital Signal Processing）的范畴，其目标不是理解语言，而是把声音变得更容易识别。主要包括环境降噪（Noise Suppression）、回声消除（Acoustic Echo Cancellation，AEC）、自动增益控制（Automatic Gain Control，AGC）、混响抑制、语音增强以及语音活动检测（Voice Activity Detection，VAD）。例如机器人自己正在播放语音，如果没有 AEC，它的麦克风就会再次听到自己的声音，从而无限循环；如果没有 VAD，它就无法判断什么时候用户已经说完一句话。今天优秀的语音产品，这一层的重要性甚至不亚于后面的人工智能模型，因为垃圾输入永远不会产生优秀输出。
+
+第三步是自动语音识别（Automatic Speech Recognition，ASR），也就是把声音转换成文字。这一步过去经历了三个时代。最早是统计模型时代，以IBM 的隐马尔可夫模型（HMM）和高斯混合模型（GMM）为代表，需要语言学家大量设计特征。后来进入深度学习时代，出现了端到端模型，例如 CTC、RNN-Transducer、Transformer。今天最成熟的方法则是大规模预训练模型，例如OpenAI 的 Whisper、Google 的 Universal Speech Model、Meta 的 SeamlessM4T 等。这些模型能够直接从数百万小时语音中学习，不再需要复杂的人工规则，因此对口音、噪声、多语言都具有很强的鲁棒性。
+
+不过，仅仅识别文字还远远没有结束。假设用户说：“帮我把明天下午三点的会议改到四点。”ASR 输出的只是这一串汉字，它不知道什么是会议，也不知道“明天”是哪一天，更不知道用户到底想干什么。
+
+因此进入第四步，即语言理解（Natural Language Understanding，NLU），也是今天变化最大的地方。在传统智能助手中，例如早期的Apple Siri、Amazon Alexa 或Google Assistant，通常会先进行意图识别（Intent Classification），判断这是查询天气、播放音乐还是设置闹钟，然后进行槽位提取（Slot Filling），例如提取时间、地点、人名等参数，最后调用对应程序。这种方式稳定、高效，但只能处理预定义任务。
+
+而今天最先进的方法已经逐渐转向以大语言模型为中心。模型不再先分类意图，而是直接阅读整段上下文，理解用户真正想表达的目标。例如一句“天气这么好，下午提醒我出去拍鸟”，系统不仅理解天气，还理解提醒，还理解拍鸟可能是用户的兴趣，从而自动规划多个动作。这种能力来源于模型内部学习到的大规模语义表示，而不是人工设计的规则。
+
+第五步是真正的智能决策（Reasoning & Planning）。这是今天 AI 产品最大的区别所在，也是所谓“智能特征”的来源。
+
+传统机器人几乎没有推理能力，它们只是根据规则执行固定流程。例如“播放音乐”对应一个函数，“打开灯”对应另一个函数。
+
+现代智能机器人则开始具备规划（Planning）、推理（Reasoning）、工具调用（Tool Calling）、长期记忆（Long-term Memory）、多轮对话管理（Dialogue Management）等能力。例如用户问：“我明天上午有空吗？”机器人不会直接回答，而是先调用日历 API，读取安排，再分析是否存在空闲时间，然后组织自然语言回答。整个过程中，大语言模型更像一个总调度器，它决定什么时候调用工具、什么时候联网搜索、什么时候访问数据库、什么时候继续推理。
+
+真正先进的 Agent 系统甚至形成了类似人的工作流程。用户提出目标后，模型首先分解任务，然后制定计划，再逐步调用不同工具完成任务，中间不断检查结果，如果发现错误，还会重新规划。这已经不是简单聊天，而是自动完成任务。
+
+最后进入第六步，即语音合成（Text-to-Speech，TTS）。机器人已经知道应该回答什么，但仍然只是文字，因此需要把文字重新转换成声音。现代 TTS 已经从传统的拼接录音发展到神经网络生成。今天成熟的方法包括 Tacotron、FastSpeech、VITS、CosyVoice、自然语言语音模型（Speech Language Model）等。优秀系统不仅能够生成自然发音，还能够控制语速、停顿、语气、情绪、甚至模仿特定人物风格。
+
+如果把整个过程画成一条流水线，可以表示为：
+
+人类语音 → 麦克风阵列 → 数字信号处理 → 自动语音识别 → 大语言模型理解 → 推理与规划 → 工具调用 → 生成回答 → 语音合成 → 扬声器播放。
+
+不过，这只是目前主流的“级联架构”（Cascade Architecture）。近两年，产业界开始出现一种更加先进的方案，即端到端语音模型（End-to-End Speech Model）。代表性的研究方向包括OpenAI 的 GPT-4o 语音模式、Google 的 Gemini Live 等。这类系统尽可能减少“语音→文字→语音”的中间步骤，而是在统一模型内部直接处理声音输入和声音输出，使模型能够利用语调、停顿、笑声、语速变化等信息进行理解，同时生成更加自然、接近真人的语音。这种架构不仅降低了系统延迟，还减少了多个独立模块之间的信息损失，因此代表了当前语音交互的发展方向。
+
+至于什么叫“具备智能特征”，当前产业界通常认为至少需要同时具备几种能力。首先是上下文记忆，能够记住前面对话内容，而不是每句话都重新开始。其次是世界知识，理解大量现实知识并能够迁移应用。再次是推理能力，能够把多个事实联系起来得到新的结论，而不仅是检索答案。此外还需要规划能力，把一个复杂目标拆解成多个步骤并协调执行；需要工具使用能力，根据需要访问搜索引擎、数据库、地图、代码执行环境或其他外部系统；最后需要持续学习或长期记忆机制，使系统能够逐渐适应用户偏好，而不是永远保持静态。
+
+因此，目前市场上最成熟、可靠的智能语音系统实际上已经形成了一种较为统一的体系结构：底层依靠数字信号处理保证声音质量，中层依靠高性能语音识别和语音合成实现人与机器之间的信息转换，核心则由大语言模型承担理解、推理、规划与决策，再结合工具调用、记忆系统和业务接口完成实际任务。未来的发展趋势不是不断堆叠更多独立模块，而是逐步演进为统一的多模态基础模型，让语音、文字、图像、视频以及动作规划共享同一套内部表示，从而获得更自然、更低延迟、更接近人类交流方式的人机交互能力。
+
+</body>
+</html>

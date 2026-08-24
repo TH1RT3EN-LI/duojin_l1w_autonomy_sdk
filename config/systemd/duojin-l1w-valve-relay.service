@@ -1,0 +1,17 @@
+[Unit]
+Description=DuoJin L1W ESP32 valve relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=firefly
+SupplementaryGroups=dialout
+WorkingDirectory=/home/firefly/zsibot_roamerx_lite
+EnvironmentFile=/etc/duojin-l1w-valve-relay.env
+ExecStart=/home/firefly/zsibot_roamerx_lite/scripts/run_l1w_esp32_valve_relay.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

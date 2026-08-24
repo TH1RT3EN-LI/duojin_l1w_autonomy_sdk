@@ -1,0 +1,8 @@
+case_id	factor	device	duration_sec	countdown_sec	repeats	prompt_start	prompt_end	flow	site_label	distance_m	angle_deg	speaker_mode	noise_mode	notes
+alias_hw00	control	hw:0,0	3	3	2	4	8	per_prompt	same_room	0.5	0	silent	quiet	Known-good historical style: hw:0,0, 3s window, 3s countdown.
+alias_card	device_alias	hw:CARD=XFMDPV0018,DEV=0	3	3	2	4	8	per_prompt	same_room	0.5	0	silent	quiet	Same physical ALSA card by stable name; should match hw:0,0 if aliases resolve to the same endpoint.
+window_4s	duration	hw:0,0	4	3	2	4	8	per_prompt	same_room	0.5	0	silent	quiet	Tests whether longer capture window mostly dilutes RMS/voiced_pct rather than changing real speech quality.
+window_5s	duration	hw:0,0	5	3	2	4	8	per_prompt	same_room	0.5	0	silent	quiet	Stress test for longer command windows; useful when user starts late.
+no_countdown	timing	hw:0,0	3	0	2	4	8	per_prompt	same_room	0.5	0	silent	quiet	Tests operator timing bias when recording starts immediately after Enter.
+continuous_flow	operator_flow	hw:0,0	3	3	2	4	8	continuous	same_room	0.5	0	silent	quiet	Scenario-confirm once, then record without per-sample Enter; useful for far distance but can increase timing mistakes.
+room_reference	room	hw:0,0	3	3	2	4	8	per_prompt	alternate_room	0.5	0	silent	quiet	Run this case in a different room with the same physical setup to isolate room acoustics.

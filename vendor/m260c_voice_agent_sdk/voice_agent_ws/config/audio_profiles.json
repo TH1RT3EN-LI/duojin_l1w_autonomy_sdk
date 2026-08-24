@@ -1,0 +1,66 @@
+{
+  "baseline_lab": {
+    "description": "Known-good indoor profile after the 2026-07-08 realtime fix. Use this as the control baseline.",
+    "audio": {
+      "post_playback_drain_ms": 300,
+      "vad": {
+        "energy_threshold": 500,
+        "speech_start_ms": 120,
+        "min_turn_rms": 550,
+        "min_turn_ms": 900,
+        "min_voiced_pct": 18,
+        "pre_roll_ms": 500,
+        "silence_end_ms": 800,
+        "max_utterance_ms": 15000
+      }
+    }
+  },
+  "far_field_quiet": {
+    "description": "More permissive profile for 1.0-1.5 m quiet tests where user speech is valid but lower level.",
+    "audio": {
+      "post_playback_drain_ms": 300,
+      "vad": {
+        "energy_threshold": 450,
+        "speech_start_ms": 100,
+        "min_turn_rms": 500,
+        "min_turn_ms": 900,
+        "min_voiced_pct": 15,
+        "pre_roll_ms": 600,
+        "silence_end_ms": 900,
+        "max_utterance_ms": 15000
+      }
+    }
+  },
+  "noisy_field": {
+    "description": "Stricter profile for fan, motor, street, or workshop noise where false triggers are the main risk.",
+    "audio": {
+      "post_playback_drain_ms": 500,
+      "vad": {
+        "energy_threshold": 700,
+        "speech_start_ms": 160,
+        "min_turn_rms": 800,
+        "min_turn_ms": 900,
+        "min_voiced_pct": 22,
+        "pre_roll_ms": 500,
+        "silence_end_ms": 900,
+        "max_utterance_ms": 15000
+      }
+    }
+  },
+  "echo_heavy": {
+    "description": "Profile for tests with local speaker playback enabled; it favors fewer echo-triggered turns.",
+    "audio": {
+      "post_playback_drain_ms": 700,
+      "vad": {
+        "energy_threshold": 650,
+        "speech_start_ms": 180,
+        "min_turn_rms": 750,
+        "min_turn_ms": 900,
+        "min_voiced_pct": 22,
+        "pre_roll_ms": 500,
+        "silence_end_ms": 900,
+        "max_utterance_ms": 15000
+      }
+    }
+  }
+}

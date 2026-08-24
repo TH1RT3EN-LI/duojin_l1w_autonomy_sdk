@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C usbipd WSL 桥接</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C usbipd WSL 桥接</h1>
+    <p>记录如何把 Windows 宿主机上的 M260C 音频端点转交给 WSL。当前阶段只要求 UAC 麦克风录音识别；CH9102 串口是可选链路。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html" aria-current="page">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>结论</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>当前只桥接音频</h3>
+          <p>你目前只把 M260C 麦克风接到电脑，没有接小车。当前 WSL 只需要 <code>3-1</code> 的 <code>2207:0001 Digital_Array_Mic</code>，它在 WSL 中显示为 <code>XFM-DP-V0.0.18</code>，ALSA 设备为 <code>hw:0,0</code>。</p>
+        </article>
+        <article class="info-box">
+          <h3>串口暂不需要</h3>
+          <p><code>3-3</code> 的 <code>1a86:55d4 CH9102</code> 是 M260C 的 USB 串口链路，用于串口协议、唤醒事件、角度和配置。当前它仍在 Windows 侧 <code>Shared</code>，未接入 WSL；这不阻塞 UAC 录音和离线命令词识别。</p>
+        </article>
+        <article class="info-box">
+          <h3>busid 会变</h3>
+          <p><code>3-1</code>、<code>3-3</code> 是本次机器上的结果。换 USB 口、重启、重新枚举后可能变化，每次都应先执行 <code>usbipd list</code>。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>设备识别</h2>
+      <p>这里的“两个 USB”不是说你插了两根线，也不是说接了小车。它指同一个 M260C/转接板接入电脑后，在 Windows USB 列表里枚举出的两个逻辑 USB 设备：</p>
+      <table>
+        <thead>
+          <tr>
+            <th>busid</th>
+            <th>VID:PID</th>
+            <th>Windows 描述</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>3-1</code></td>
+            <td><code>2207:0001</code></td>
+            <td><code>ADB Interface, Digital_Array_Mic</code></td>
+            <td>当前必须桥接。M260C/XFM-DP 音频端点，WSL 中应显示为 <code>XFM-DP-V0.0.18</code>，用于 UAC 录音和离线命令词识别。</td>
+          </tr>
+          <tr>
+            <td><code>3-3</code></td>
+            <td><code>1a86:55d4</code></td>
+            <td><code>USB-Enhanced-SERIAL CH9102 (COM9)</code></td>
+            <td>当前可不桥接。CH9102 串口端点，用于串口协议、唤醒事件、声源角度和配置。后续需要串口数据时再接入 WSL。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p><code>0d8c:0012 USB Audio Device</code> 是此前排查过的 USB 免驱声卡/扬声器播放端，不是 M260C 麦克风采集端；不要把它当成 M260C 音频输入。完整语音对话和回声消除验证需要同时把 <code>2207:0001</code> 麦克风端点和 <code>0d8c:0012</code> 扬声器端点接入 WSL。</p>
+    </section>
+
+    <section class="card">
+      <h2>Windows 侧步骤</h2>
+      <ol class="compact-list">
+        <li>安装 <code>usbipd-win</code>。如果 <code>usbipd list</code> 已可用，说明工具已安装。</li>
+        <li>插入 M260C，打开 PowerShell，执行 <code>usbipd list</code>，先找到 <code>2207:0001 Digital_Array_Mic</code> 音频端点。</li>
+        <li>如果状态不是 <code>Shared</code> 或 <code>Attached</code>，用管理员 PowerShell 执行 <code>usbipd bind --busid BUSID</code>。遇到 USB 过滤驱动冲突时再用 <code>usbipd bind --force --busid BUSID</code>。</li>
+        <li>普通 PowerShell 中执行 <code>usbipd attach --wsl --busid BUSID</code>。当前只需要 attach 音频端点；CH9102 串口端点后续需要串口协议时再 attach。</li>
+      </ol>
+      <pre><code>usbipd list
+usbipd bind --busid 3-1
+usbipd attach --wsl --busid 3-1</code></pre>
+      <p>需要串口时再追加：</p>
+      <pre><code>usbipd bind --busid 3-3
+usbipd attach --wsl --busid 3-3</code></pre>
+      <p>如果电脑上启用了第三方 USB 过滤驱动，<code>usbipd list</code> 可能打印类似 <code>Unknown USB filter 'hrdevmon'</code> 的 warning。它不一定阻塞 attach；只有 bind/attach 失败时才需要按提示考虑 <code>bind --force</code>。</p>
+    </section>
+
+    <section class="card">
+      <h2>恢复脚本</h2>
+      <p>已新增 <code>m260c_offline_dev/scripts/m260c_audio_recover.sh</code>。它会先对可见的 <code>voice_control</code>、<code>call_recognition</code>、相关 <code>ros2 run/launch</code> 和 M260C <code>arecord</code> 进程发送 <code>TERM</code>，若进程仍不退出再发送 <code>KILL</code>；如果 WSL 看不到声卡，则尝试通过 <code>usbipd</code> 重新 attach <code>2207:0001</code> 音频端点。</p>
+      <pre><code>cd ~/ros
+m260c_offline_dev/scripts/m260c_audio_recover.sh</code></pre>
+      <p>如果自动解析 busid 失败，可以显式指定当前音频 busid。本机当前是 <code>3-1</code>：</p>
+      <pre><code>M260C_AUDIO_BUSID=3-1 m260c_offline_dev/scripts/m260c_audio_recover.sh --reset-usb</code></pre>
+      <p><code>--reset-usb</code> 会对音频端点执行 detach 再 attach，适合 <code>fuser</code> 看不到占用者、但 <code>arecord -l</code> 没有声卡或状态不正常的情况。</p>
+    </section>
+
+    <section class="card">
+      <h2>WSL 侧检查</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>检查项</th>
+            <th>命令</th>
+            <th>期望结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>USB 枚举</td>
+            <td><code>lsusb</code></td>
+            <td>当前阶段只要求看到 <code>2207:0001 ... XFM-DP-V0.0.18</code>。如果后续 attach 了串口，才还应看到 <code>1a86:55d4 QinHeng ...</code>。</td>
+          </tr>
+          <tr>
+            <td>ALSA 录音卡</td>
+            <td><code>arecord -l</code></td>
+            <td>看到 <code>card 0: XFMDPV0018 [XFM-DP-V0.0.18], device 0: USB Audio</code>。</td>
+          </tr>
+          <tr>
+            <td>声卡节点</td>
+            <td><code>ls -la /dev/snd</code></td>
+            <td>看到 <code>controlC0</code> 和 <code>pcmC0D0c</code>。只有 <code>seq</code>/<code>timer</code> 通常表示音频端点还没接好或内核未加载 USB 音频支持。</td>
+          </tr>
+          <tr>
+            <td>录音验证</td>
+            <td><code>arecord -D hw:0,0 -d 2 -c 1 -r 16000 -f S16_LE -t wav /tmp/m260c_usbipd_demo.wav</code></td>
+            <td>生成 16kHz、16-bit、mono 的 WAV 文件。</td>
+          </tr>
+          <tr>
+            <td>串口节点</td>
+            <td><code>ls -la /dev/ttyUSB* /dev/ttyACM*</code></td>
+            <td>当前未桥接 CH9102，所以不要求出现串口节点；这不影响 UAC 录音测试。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>本次演示</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>步骤</th>
+            <th>命令</th>
+            <th>实际结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>列出 Windows USB</td>
+            <td><code>usbipd list</code></td>
+            <td><code>3-1</code> 为 <code>2207:0001 ADB Interface, Digital_Array_Mic</code>；<code>3-3</code> 为 <code>1a86:55d4 USB-Enhanced-SERIAL CH9102</code>。</td>
+          </tr>
+          <tr>
+            <td>转交音频端点</td>
+            <td><code>usbipd attach --wsl --busid 3-1</code></td>
+            <td>命令返回成功；当前 Windows 侧状态为 <code>Attached</code>。</td>
+          </tr>
+          <tr>
+            <td>串口端点状态</td>
+            <td><code>usbipd list</code></td>
+            <td><code>3-3</code> 当前仍为 <code>Shared</code>，没有接入 WSL。这是有意保留的可选链路。</td>
+          </tr>
+          <tr>
+            <td>WSL USB 枚举</td>
+            <td><code>lsusb</code></td>
+            <td>当前出现 <code>2207:0001 Fuzhou Rockchip Electronics Company XFM-DP-V0.0.18</code>，未出现 <code>1a86:55d4</code>。</td>
+          </tr>
+          <tr>
+            <td>WSL ALSA 枚举</td>
+            <td><code>arecord -l</code></td>
+            <td>当前出现 <code>card 0: XFMDPV0018 [XFM-DP-V0.0.18], device 0: USB Audio</code>，且 <code>Subdevices: 1/1</code>，表示采集设备空闲可用。</td>
+          </tr>
+          <tr>
+            <td>录音验证</td>
+            <td><code>arecord -D hw:0,0 -d 1 -c 1 -r 16000 -f S16_LE -t wav /tmp/m260c_recovered.wav</code></td>
+            <td>恢复后已成功生成 1 秒 WAV。输出显示 <code>Signed 16 bit Little Endian, Rate 16000 Hz, Mono</code>。</td>
+          </tr>
+          <tr>
+            <td>播放端点</td>
+            <td><code>aplay -l</code></td>
+            <td>没有 playback 声卡。M260C 当前作为采集端点用于识别，这不影响录音。</td>
+          </tr>
+          <tr>
+            <td>串口节点</td>
+            <td><code>ls -la /dev/ttyUSB* /dev/ttyACM*</code></td>
+            <td>当前未桥接 CH9102，因此不要求出现串口设备节点；如果后续要用串口协议，再 attach <code>3-3</code> 并排查 CH9102 驱动和 udev。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>常见问题</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>现象</th>
+            <th>判断</th>
+            <th>处理</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>usbipd attach</code> 成功，但 <code>lsusb</code> 没有设备。</td>
+            <td>WSL 发行版或 usbipd 会话没有接到设备。</td>
+            <td>重新执行 <code>usbipd list</code> 看状态；必要时 <code>usbipd detach --busid BUSID</code> 后再 attach。</td>
+          </tr>
+          <tr>
+            <td><code>lsusb</code> 有 XFM-DP，但 <code>arecord -l</code> 没有声卡。</td>
+            <td>WSL 内核可能缺少 <code>snd-usb-audio</code> 支持，或音频端点没有完整绑定。</td>
+            <td>检查 <code>/dev/snd</code>；如果只有 <code>seq</code>/<code>timer</code>，回到自定义 WSL 内核/USB 音频支持问题。</td>
+          </tr>
+          <tr>
+            <td>Windows 上设备正在被占用。</td>
+            <td>UAC 麦克风被 Windows 音频栈或其他应用占用时，attach 可能失败或行为不稳定。</td>
+            <td>关闭录音软件、浏览器通话、语音助手，再重新 attach。</td>
+          </tr>
+          <tr>
+            <td><code>无法打开音频设备:hw:0,0(Device or resource busy)</code>。</td>
+            <td>如果 <code>arecord -l</code> 仍显示 <code>Subdevices: 0/1</code>，通常是 WSL 内已有进程独占 ALSA 采集设备；如果 <code>fuser</code> 看不到占用者且 <code>lsusb</code> 也看不到 <code>2207:0001</code>，则更像 usbipd 端点已经脱离 WSL。</td>
+            <td>先运行 <code>m260c_offline_dev/scripts/m260c_audio_recover.sh</code>。若仍不恢复，用 <code>M260C_AUDIO_BUSID=3-1 m260c_offline_dev/scripts/m260c_audio_recover.sh --reset-usb</code> 重置音频端点。</td>
+          </tr>
+          <tr>
+            <td>只有 CH9102，没有音频卡。</td>
+            <td>只 attach 了串口端点，或者选错 busid。</td>
+            <td>重新看 <code>usbipd list</code>，找到 <code>Digital_Array_Mic</code> / <code>XFM-DP</code> 相关端点并 attach。</td>
+          </tr>
+          <tr>
+            <td><code>/dev/ttyUSB*</code> 没出现。</td>
+            <td>CH9102 已枚举但没有串口驱动节点。</td>
+            <td>录音识别先不依赖它；若要做串口唤醒/角度，再检查 <code>ch341</code> 驱动和 SDK 的 <code>ch9102_udev.sh</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>断开设备</h2>
+      <p>测试结束后，可以在 Windows PowerShell 中把设备还给宿主机：</p>
+      <pre><code>usbipd detach --busid 3-1</code></pre>
+      <p>如果曾经把串口也接入 WSL，再断开：</p>
+      <pre><code>usbipd detach --busid 3-3</code></pre>
+      <p>断开后 Windows 侧可以重新使用该 USB 设备；WSL 中的 <code>lsusb</code> 和 <code>arecord -l</code> 会随之消失。</p>
+    </section>
+  </main>
+</body>
+</html>

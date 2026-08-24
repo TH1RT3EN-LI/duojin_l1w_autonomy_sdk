@@ -1,0 +1,21 @@
+safety_supervisor:
+  ros__parameters:
+    command_timeout: 0.25
+    scan_timeout: 0.30
+    pointcloud_timeout: 0.30
+    minimum_pointcloud_points: 100
+    imu_timeout: 0.10
+    odometry_timeout: 0.50
+    localization_timeout: 0.50
+    scan_matching_timeout: 0.50
+    matching_error_full_speed: 0.20
+    matching_error_stop: 0.35
+    inlier_fraction_stop: 0.55
+    inlier_fraction_full_speed: 0.75
+    stop_distance: 0.65
+    slow_distance: 1.20
+    side_stop_distance: 0.40
+    side_slow_distance: 0.75
+    corridor_half_width: 0.30
+    cautious_tilt_radians: 0.261799
+    stop_tilt_radians: 0.436332

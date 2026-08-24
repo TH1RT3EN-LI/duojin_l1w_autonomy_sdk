@@ -1,0 +1,28 @@
+{
+  "input_sample_rate": 16000,
+  "input_sample_width": 2,
+  "input_channels": 1,
+  "frame_ms": 20,
+  "capture_buffer_frames": 1000,
+  "discard_capture_during_playback": true,
+  "post_playback_drain_ms": 300,
+  "alsa_device": "hw:CARD=XFMDPV0018,DEV=0",
+  "tcp_bind_host": "127.0.0.1",
+  "tcp_bind_port": 17777,
+  "vad": {
+    "energy_threshold": 500,
+    "speech_start_ms": 120,
+    "min_turn_rms": 550,
+    "min_turn_ms": 900,
+    "min_voiced_pct": 18,
+    "pre_roll_ms": 500,
+    "silence_end_ms": 800,
+    "max_utterance_ms": 15000
+  },
+  "playback": {
+    "enabled": true,
+    "method": "alsa",
+    "sample_rate": 24000,
+    "alsa_device": "plughw:CARD=Device,DEV=0"
+  }
+}

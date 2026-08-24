@@ -1,5 +1,7 @@
 import QtQuick
+import QtQml
 import QtMultimedia
+import DuoJin.Video
 
 Rectangle {
     id: root
@@ -7,53 +9,91 @@ Rectangle {
     property var theme
     property bool running: false
     property url streamUrl
-    readonly property bool streaming: player.playbackState === MediaPlayer.PlayingState
-                                      && player.hasVideo
+    property bool screenshotInProgress: false
+    property int overlayLeftMargin: 14
+    property int overlayBottomMargin: 14
+    readonly property bool streaming: player.playing && player.hasVideo
 
-    signal cameraError(string message)
-
-    radius: 16
+    radius: theme.radiusCard
     color: theme.cameraBackground
+    border.color: theme.border
+    border.width: 1
     clip: true
 
-    onRunningChanged: {
-        if (running && streamUrl.toString().length > 0)
-            player.play()
-        else
-            player.stop()
+    function reconnect() {
+        if (!running || streamUrl.toString().length === 0)
+            return
+        retryTimer.stop()
+        reconnectTimer.stop()
+        player.stop()
+        player.source = ""
+        reconnectTimer.start()
     }
 
-    onStreamUrlChanged: {
-        if (running) {
+    function showCameraMessage(message, failed) {
+        cameraMessage.text = message
+        cameraMessage.color = failed ? root.theme.red : "white"
+        cameraMessagePanel.visible = true
+        messageTimer.restart()
+    }
+
+    function takeScreenshot() {
+        if (!streaming || screenshotInProgress)
+            return
+
+        const path = robot.nextScreenshotPath()
+        if (path.length === 0) {
+            showCameraMessage(qsTr("截图失败，请检查设置中的保存位置"), true)
+            return
+        }
+
+        screenshotInProgress = true
+        videoOutput.grabToImage(function(result) {
+            screenshotInProgress = false
+            if (result && result.saveToFile(path))
+                showCameraMessage(qsTr("截图已保存：%1").arg(path), false)
+            else
+                showCameraMessage(qsTr("截图保存失败：%1").arg(path), true)
+        })
+    }
+
+    onRunningChanged: {
+        if (running)
+            reconnect()
+        else {
+            reconnectTimer.stop()
             player.stop()
-            player.play()
+            player.source = ""
         }
     }
 
-    MediaPlayer {
+    onStreamUrlChanged: reconnect()
+
+    RtspVideoPlayer {
         id: player
 
-        source: root.streamUrl
-        videoOutput: videoOutput
-        onErrorOccurred: function(error, errorString) {
-            root.cameraError(errorString)
+        videoSink: videoOutput.videoSink
+        onErrorOccurred: function(errorString) {
+            root.showCameraMessage(errorString.length > 0 ? errorString
+                                                          : qsTr("视频流连接失败"), true)
+            retryTimer.restart()
         }
-        onMediaStatusChanged: {
-            if (mediaStatus === MediaPlayer.EndOfMedia && root.running)
-                play()
+        onEndOfStream: {
+            if (root.running)
+                retryTimer.restart()
         }
     }
 
     VideoOutput {
         id: videoOutput
         anchors.fill: parent
-        fillMode: VideoOutput.PreserveAspectCrop
+        fillMode: VideoOutput.PreserveAspectFit
         visible: root.streaming
     }
 
     Rectangle {
         anchors.fill: parent
-        color: "#0C0D10"
+        color: root.theme.cameraBackground
         visible: !root.streaming
 
         Column {
@@ -65,28 +105,86 @@ Rectangle {
                 width: 30
                 height: 30
                 kind: "camera"
-                iconColor: "#8E8E93"
+                iconColor: root.theme.tertiaryText
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.running ? "正在连接视频流" : "未连接"
-                color: "#8E8E93"
+                text: root.running ? qsTr("正在连接视频流") : qsTr("未连接")
+                color: root.theme.secondaryText
                 font.family: root.theme.fontFamily
-                font.pixelSize: 13
+                font.pixelSize: root.theme.typeBody
                 font.weight: Font.Medium
             }
+        }
+    }
+
+    Row {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: root.overlayLeftMargin
+        anchors.bottomMargin: root.overlayBottomMargin
+        spacing: 8
+        visible: root.running
+        z: 30
+
+        ActionButton {
+            theme: root.theme
+            minimumButtonWidth: 72
+            text: qsTr("重连")
+            glyph: "reconnect"
+            fillColor: root.theme.overlay
+            textColor: "white"
+            onClicked: root.reconnect()
+        }
+
+        ActionButton {
+            theme: root.theme
+            minimumButtonWidth: 72
+            text: root.screenshotInProgress ? qsTr("保存中") : qsTr("截图")
+            glyph: "camera"
+            fillColor: root.theme.overlay
+            textColor: "white"
+            enabled: root.streaming && !root.screenshotInProgress
+            onClicked: root.takeScreenshot()
+        }
+    }
+
+    Rectangle {
+        id: cameraMessagePanel
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 66
+        width: Math.min(parent.width - 28, cameraMessage.implicitWidth + 28)
+        height: 36
+        radius: root.theme.radiusControl
+        color: root.theme.overlayStrong
+        visible: false
+        z: 40
+
+        Text {
+            id: cameraMessage
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideMiddle
+            color: "white"
+            font.family: root.theme.fontFamily
+            font.pixelSize: root.theme.typeCaption
+            font.weight: Font.Medium
         }
     }
 
     Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
-        anchors.margins: 14
+        anchors.leftMargin: root.overlayLeftMargin
+        anchors.topMargin: 14
         width: liveRow.width + 18
         height: 28
-        radius: 14
-        color: "#99000000"
+        radius: height / 2
+        color: root.theme.overlay
         visible: root.streaming
 
         Row {
@@ -99,27 +197,42 @@ Rectangle {
                 width: 7
                 height: 7
                 radius: width / 2
-                color: "#FF453A"
+                color: root.theme.red
             }
 
             Text {
-                text: "LIVE"
+                text: qsTr("实时")
                 color: "white"
                 font.family: root.theme.fontFamily
-                font.pixelSize: 10
-                font.weight: Font.Bold
-                font.letterSpacing: 0.8
+                font.pixelSize: root.theme.typeCaption
+                font.weight: Font.DemiBold
             }
         }
     }
 
     Timer {
-        interval: 2500
-        repeat: true
-        running: root.running && player.error !== MediaPlayer.NoError
+        id: reconnectTimer
+        interval: 120
+        repeat: false
         onTriggered: {
-            player.stop()
-            player.play()
+            if (root.running && root.streamUrl.toString().length > 0) {
+                player.source = root.streamUrl
+                player.play()
+            }
         }
+    }
+
+    Timer {
+        id: retryTimer
+        interval: 2500
+        repeat: false
+        onTriggered: root.reconnect()
+    }
+
+    Timer {
+        id: messageTimer
+        interval: 5000
+        repeat: false
+        onTriggered: cameraMessagePanel.visible = false
     }
 }

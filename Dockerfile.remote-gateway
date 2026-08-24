@@ -1,0 +1,41 @@
+ARG UBUNTU_VERSION=22.04
+
+FROM ubuntu:${UBUNTU_VERSION} AS builder
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        build-essential \
+        cmake \
+        ninja-build \
+        nlohmann-json3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+COPY vendor/genisom_l1_sdk_old /workspace/vendor/genisom_l1_sdk_old
+COPY src/duojin_l1w_remote_gateway /workspace/src/duojin_l1w_remote_gateway
+
+RUN cmake \
+        -S /workspace/src/duojin_l1w_remote_gateway \
+        -B /workspace/build/gateway \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build /workspace/build/gateway --parallel \
+    && ctest --test-dir /workspace/build/gateway --output-on-failure
+
+FROM ubuntu:${UBUNTU_VERSION} AS runtime
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/duojin-l1w
+COPY --from=builder /workspace/build/gateway/duojin_l1w_remote_gateway ./
+COPY --from=builder /workspace/build/gateway/libmc_sdk_zsl_1w_*.so ./
+COPY config/l1w-programs.json /config/l1w-programs.json
+
+EXPOSE 46000/tcp
+ENTRYPOINT ["/opt/duojin-l1w/duojin_l1w_remote_gateway"]

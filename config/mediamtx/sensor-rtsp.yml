@@ -1,0 +1,33 @@
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 512
+
+rtsp: yes
+rtspAddress: :8555
+rtspTransports: [tcp]
+
+rtmp: no
+hls: no
+webrtc: no
+moq: no
+
+srt: yes
+srtAddress: 127.0.0.1:8890
+
+pathDefaults:
+  source: publisher
+  runOnDemand: /opt/duojin-l1w/l1w_sensor_rtsp_source.sh
+  runOnDemandRestart: yes
+  runOnDemandStartTimeout: 12s
+  runOnDemandCloseAfter: 1s
+
+paths:
+  d435-color:
+  d435-depth:
+  d435-ir1:
+  d435-ir2:
+  d435-pointcloud:
+  thermal:

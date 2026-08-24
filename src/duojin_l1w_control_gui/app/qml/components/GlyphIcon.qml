@@ -12,10 +12,15 @@ Canvas {
 
     onKindChanged: requestPaint()
     onIconColorChanged: requestPaint()
+    onLineWidthChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
 
     onPaint: {
         const ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)
+        ctx.save()
+        ctx.scale(width / 20, height / 20)
         ctx.strokeStyle = iconColor
         ctx.fillStyle = iconColor
         ctx.lineWidth = lineWidth
@@ -79,23 +84,6 @@ Canvas {
                 ctx.lineTo(10 + Math.cos(angle) * 8, 10 + Math.sin(angle) * 8)
                 ctx.stroke()
             }
-        } else if (kind === "sun") {
-            ctx.beginPath()
-            ctx.arc(10, 10, 3.4, 0, Math.PI * 2)
-            ctx.stroke()
-            for (let ray = 0; ray < 8; ++ray) {
-                const rayAngle = ray * Math.PI / 4
-                ctx.beginPath()
-                ctx.moveTo(10 + Math.cos(rayAngle) * 5.5, 10 + Math.sin(rayAngle) * 5.5)
-                ctx.lineTo(10 + Math.cos(rayAngle) * 7.5, 10 + Math.sin(rayAngle) * 7.5)
-                ctx.stroke()
-            }
-        } else if (kind === "moon") {
-            ctx.beginPath()
-            ctx.arc(9, 9, 6.5, -1.2, 1.55)
-            ctx.arc(12, 8, 5.4, 1.95, -1.55, true)
-            ctx.closePath()
-            ctx.fill()
         } else if (kind === "arrow-up" || kind === "arrow-down"
                    || kind === "arrow-left" || kind === "arrow-right") {
             let rotation = 0
@@ -130,7 +118,20 @@ Canvas {
                 ctx.lineTo(7.3, 14.2)
             }
             ctx.stroke()
+        } else if (kind === "stop") {
+            ctx.beginPath()
+            ctx.roundedRect(4, 4, 12, 12, 3, 3)
+            ctx.fill()
+        } else if (kind === "reconnect") {
+            ctx.beginPath()
+            ctx.arc(10, 10, 6, -2.5, 2.25)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.moveTo(13.7, 3.8)
+            ctx.lineTo(16.2, 4.2)
+            ctx.lineTo(15.8, 6.8)
+            ctx.stroke()
         }
+        ctx.restore()
     }
 }
-

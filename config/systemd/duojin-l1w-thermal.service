@@ -1,0 +1,13 @@
+[Unit]
+Description=DuoJin L1W on-demand thermal MJPEG stream
+After=network.target
+
+[Service]
+Type=simple
+User=jszr
+ExecStart=/home/jszr/zsibot_roamerx_lite/install/duojin_l1w_video_bridge/lib/duojin_l1w_video_bridge/l1w_thermal_mjpeg_server /dev/v4l/by-id/usb-Generic_USB_Camera_200901010001-video-index0 46022
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

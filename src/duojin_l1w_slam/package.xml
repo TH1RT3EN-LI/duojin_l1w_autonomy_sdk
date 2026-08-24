@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>duojin_l1w_slam</name>
+  <version>0.1.0</version>
+  <description>Supported L1W LiDAR-inertial mapping entry point.</description>
+
+  <maintainer email="dev@duojin.local">DuoJin Robotics</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>duojin_l1w_loop_closure</exec_depend>
+  <exec_depend>duojin_l1w_remote_bridge</exec_depend>
+  <exec_depend>robot_slam</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

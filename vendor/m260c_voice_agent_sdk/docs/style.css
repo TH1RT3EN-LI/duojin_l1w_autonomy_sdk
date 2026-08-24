@@ -1,0 +1,327 @@
+:root {
+  --bg: #f5f7fb;
+  --panel: #ffffff;
+  --ink: #1f2937;
+  --muted: #5f6b7a;
+  --line: #d8dee8;
+  --dark: #111827;
+  --dark-2: #1f2937;
+  --accent: #0f766e;
+  --accent-soft: #e6f5f2;
+  --code-bg: #eef2f7;
+  --warn: #9f580a;
+  --bad: #b42318;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+  line-height: 1.7;
+}
+
+.page-head {
+  background: var(--dark);
+  color: #f9fafb;
+  padding: 28px 132px;
+}
+
+.page-head h1,
+.page-head p,
+.page-head .nav {
+  max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.page-head h1 {
+  margin-top: 0;
+  margin-bottom: 8px;
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.page-head p {
+  color: #d1d5db;
+  margin-top: 0;
+}
+
+.nav {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nav a {
+  display: inline-block;
+  color: #ecfeff;
+  background: var(--dark-2);
+  border: 1px solid #374151;
+  border-radius: 6px;
+  padding: 7px 11px;
+  text-decoration: none;
+}
+
+.nav a[aria-current="page"] {
+  background: var(--accent);
+  border-color: #2dd4bf;
+}
+
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 30px 74px 64px;
+}
+
+h2 {
+  margin: 14px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 22px;
+}
+
+h3 {
+  margin: 20px 0 10px;
+  font-size: 18px;
+}
+
+p { margin: 10px 0; }
+a { color: #0f766e; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+  gap: 14px;
+}
+
+.card,
+.commit {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px;
+  margin: 14px 0;
+}
+
+.grid .card {
+  margin: 0;
+}
+
+.info-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  background: #f8fafc;
+}
+
+.grid .card h3 {
+  margin-top: 0;
+}
+
+.grid .info-box h3 {
+  margin-top: 0;
+}
+
+.compact-list li {
+  margin: 6px 0;
+}
+
+.task-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+
+.task-meta div {
+  display: grid;
+  gap: 3px;
+}
+
+.task-meta dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.task-meta dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  margin: 12px 0 24px;
+  font-size: 14px;
+}
+
+.layout-table {
+  table-layout: fixed;
+}
+
+.layout-table .file-col {
+  width: 30%;
+}
+
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 9px 10px;
+  vertical-align: top;
+}
+
+th {
+  background: #eef2f7;
+  text-align: left;
+}
+
+code {
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+
+details summary {
+  cursor: pointer;
+}
+
+.commit-list {
+  display: grid;
+  gap: 10px;
+}
+
+.commit {
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.commit summary {
+  font-weight: 650;
+}
+
+.commit summary em {
+  float: right;
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.file-list,
+.path-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.file-list li,
+.path-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.columns {
+  column-width: 340px;
+}
+
+.columns li {
+  break-inside: avoid;
+}
+
+.status {
+  display: inline-block;
+  min-width: 42px;
+  text-align: center;
+  border-radius: 100px;
+  padding: 1px 7px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.status-add { background: #15803d; }
+.status-mod { background: #2563eb; }
+.status-del { background: #b42318; }
+.status-ren { background: #9f580a; }
+
+.arrow {
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.commit-ref {
+  margin-top: 0;
+}
+
+.commit-summary {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+}
+
+.dialogue-round {
+  margin-top: 18px;
+}
+
+.dialogue-round h3 {
+  margin-bottom: 8px;
+}
+
+.speaker {
+  color: var(--muted);
+  font-weight: 750;
+  margin: 12px 0 6px;
+}
+
+.quote-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+  line-height: 1.65;
+}
+
+footer {
+  max-width: 1180px;
+  margin: 0 auto 30px;
+  padding: 0 74px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .page-head {
+    padding: 22px 20px;
+  }
+
+  main {
+    padding: 22px 14px 42px;
+  }
+
+  footer {
+    padding: 0 14px;
+  }
+
+  .layout-table {
+    table-layout: auto;
+  }
+
+  .commit summary em {
+    float: none;
+    display: block;
+    margin-top: 4px;
+  }
+}

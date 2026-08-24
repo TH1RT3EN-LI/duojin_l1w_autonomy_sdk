@@ -1,0 +1,79 @@
+localization:
+  ros__parameters:
+    points_topic: /front_lidar
+    imu_topic: /front_lidar/imu
+
+    odom_topic: /odom/localization_odom
+    aligned_points_topic: /aligned_points
+    status_topic: /localization/scan_matching_status
+    localization_info_topic: /localization_info
+    global_map_points_topic: /global_map_points
+
+    # The vendor node publishes the map-frame pose observation only. The
+    # repository-owned map_odom_corrector is the sole map -> odom broadcaster.
+    robot_odom_frame_id: odom
+    odom_child_frame_id: base_link
+    localization_odom_frame_id: base_link
+    send_tf_transforms: false
+    enable_robot_odometry_prediction: false
+
+    use_imu: true
+    invert_acc: false
+    invert_gyro: false
+    imu_init_time: 3.0
+    imu_init_queue_size: 600
+    imu_init_max_gyro_var: 0.05
+    imu_init_max_acce_var: 0.5
+    imu_data_filter_num: 5
+
+    globalmap_voxel_size: 0.3
+    points_voxel_filter_size: 0.2
+    min_valid_count: 5
+    buffer_size: 10
+    cool_time_duration: 0.5
+
+    reg_method: NDT_OMP
+    ndt_neighbor_search_method: DIRECT7
+    ndt_neighbor_search_radius: 1.0
+    ndt_resolution: 0.5
+
+    specify_init_pose: true
+    init_pos_x: 0.0
+    init_pos_y: 0.0
+    init_pos_z: 0.0
+    init_ori_w: 1.0
+    init_ori_x: 0.0
+    init_ori_y: 0.0
+    init_ori_z: 0.0
+
+    init_R: [1.0, 0.0, 0.0,
+             0.0, 1.0, 0.0,
+             0.0, 0.0, 1.0]
+    init_T: [1.0, 0.0, 0.0, -0.011,
+             0.0, 1.0, 0.0, -0.02329,
+             0.0, 0.0, 1.0, 0.04412,
+             0.0, 0.0, 0.0, 1.0]
+
+    init_match_count_threshold: 2
+    init_match_score_threshold: 0.15
+    use_global_localization_init: true
+    init_pose_change_threshold: 0.01
+    init_quat_change_threshold: 0.01
+    global_localization_timeout: 10.0
+
+map_odom_corrector:
+  ros__parameters:
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_link
+    localization_odom_topic: /odom/localization_odom
+    localization_status_topic: /localization_info
+    scan_matching_status_topic: /localization/scan_matching_status
+    localization_status_timeout: 0.5
+    scan_matching_status_timeout: 0.5
+    transform_timeout: 0.1
+    max_matching_error: 0.35
+    min_inlier_fraction: 0.55
+    max_correction_translation_jump: 0.75
+    max_correction_rotation_jump: 0.35
+    correction_smoothing_alpha: 0.20

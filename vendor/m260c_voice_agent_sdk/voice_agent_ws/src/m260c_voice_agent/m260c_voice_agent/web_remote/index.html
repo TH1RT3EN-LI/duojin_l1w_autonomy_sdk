@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C Voice Remote</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="remote-shell">
+    <section class="top-row" aria-label="连接">
+      <input id="hostInput" class="host-input" type="text" inputmode="url" autocomplete="url" aria-label="工控机 IP" placeholder="工控机 IP">
+      <button id="connectButton" class="command-button" type="button">连接</button>
+      <button id="reloadButton" class="command-button" type="button">刷新</button>
+    </section>
+
+    <section id="statusText" class="status-panel status-warn" aria-label="状态栏">状态：未连接<br>请输入 WSL/工控机 IP。</section>
+
+    <section class="control-row" aria-label="控制">
+      <label class="switch-label">
+        <input id="dialogueSwitch" class="switch-input" type="checkbox">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-text">对话模式</span>
+      </label>
+      <button id="stopGuideButton" class="stop-button" type="button">停止导览</button>
+    </section>
+
+    <h1 id="sceneHeader" class="scene-header">导览景点 0</h1>
+    <section id="sceneList" class="scene-list" aria-label="导览景点"></section>
+  </main>
+
+  <dialog id="forceDialog" class="force-dialog">
+    <form method="dialog">
+      <h2 id="forceTitle"></h2>
+      <p id="forceMessage"></p>
+      <div class="dialog-actions">
+        <button id="cancelForceButton" class="command-button" value="cancel" type="submit">取消</button>
+        <button id="confirmForceButton" class="command-button primary" value="confirm" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

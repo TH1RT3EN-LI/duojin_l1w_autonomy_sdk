@@ -1,0 +1,89 @@
+{
+  "contract_id": "m260c_voice_control_http_api_20260801",
+  "service": "m260c_voice_control_service",
+  "api_version": "0.2.0",
+  "default_base_url": "http://<WSL_OR_ROBOT_IP>:8765",
+  "response_envelope": {
+    "required_fields": ["ok", "request_id", "response_timestamp"],
+    "error_required_fields": ["ok", "request_id", "response_timestamp", "error_code", "error"]
+  },
+  "states": ["idle", "guide_playing", "dialogue_active", "error"],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "required_response_fields": ["ok", "service", "version", "status", "state", "timestamp", "workspace", "dry_run", "guide_scene_count"]
+    },
+    {
+      "method": "GET",
+      "path": "/voice/status",
+      "required_response_fields": ["ok", "state", "mode", "busy", "active_job", "active_scene_id", "dialogue_running", "guide_playing", "allowed_actions", "last_error", "error_code", "last_session_path", "control_log", "timestamp"],
+      "required_allowed_actions": ["play_guide", "stop_guide", "start_dialogue", "stop_dialogue", "force_takeover"]
+    },
+    {
+      "method": "GET",
+      "path": "/guide/scenes",
+      "required_response_fields": ["ok", "count", "scenes"],
+      "required_scene_fields": ["id", "title", "description", "text", "audio_file", "duration_s", "tags", "audio_ready"]
+    },
+    {
+      "method": "GET",
+      "path": "/logs/latest",
+      "required_response_fields": ["ok", "control_log", "events", "latest_session_path"]
+    },
+    {
+      "method": "POST",
+      "path": "/guide/play",
+      "request_fields": ["scene_id", "force"],
+      "required_success_fields": ["ok", "state", "mode", "scene"],
+      "error_codes": ["missing_scene_id", "scene_not_found", "dialogue_running", "guide_audio_missing"]
+    },
+    {
+      "method": "POST",
+      "path": "/guide/stop",
+      "request_fields": [],
+      "required_success_fields": ["ok", "stopped", "state", "mode"]
+    },
+    {
+      "method": "POST",
+      "path": "/voice/dialogue/start",
+      "request_fields": ["force", "audio_source", "max_turns", "max_seconds", "actions_config"],
+      "required_success_fields": ["ok", "state", "mode", "command"],
+      "error_codes": ["guide_playing", "dialogue_running", "invalid_dialogue_options"]
+    },
+    {
+      "method": "POST",
+      "path": "/voice/dialogue/stop",
+      "request_fields": [],
+      "required_success_fields": ["ok", "stopped", "state", "mode"]
+    },
+    {
+      "method": "POST",
+      "path": "/voice/dialogue/toggle",
+      "request_fields": ["force", "audio_source", "max_turns", "max_seconds", "actions_config"],
+      "required_success_fields": ["ok", "state", "mode", "action"]
+    },
+    {
+      "method": "POST",
+      "path": "/voice/stop",
+      "request_fields": [],
+      "required_success_fields": ["ok", "stopped", "guide_stopped", "dialogue_stopped", "state", "mode"]
+    }
+  ],
+  "stable_error_codes": [
+    "not_found",
+    "invalid_content_length",
+    "payload_too_large",
+    "invalid_json",
+    "invalid_encoding",
+    "invalid_json_object",
+    "missing_scene_id",
+    "scene_not_found",
+    "dialogue_running",
+    "guide_playing",
+    "guide_audio_missing",
+    "guide_play_failed",
+    "invalid_dialogue_options",
+    "dialogue_start_failed"
+  ]
+}

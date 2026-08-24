@@ -1,0 +1,29 @@
+l1w_robot_agent:
+  ros__parameters:
+    local_ip: 192.168.234.234
+    local_port: 43988
+    robot_ip: 192.168.234.1
+
+    odom_frame: odom
+    base_frame: base_link
+    imu_frame: base_link
+    state_publish_rate: 50.0
+    command_publish_rate: 20.0
+    command_timeout: 0.25
+
+    # Initial conservative software limits. Real deployment must calibrate
+    # these together with the safety supervisor and physical stopping tests.
+    maximum_forward_speed: 0.60
+    maximum_lateral_speed: 0.30
+    maximum_yaw_rate: 0.80
+    maximum_forward_acceleration: 0.80
+    maximum_lateral_acceleration: 0.60
+    maximum_yaw_acceleration: 1.00
+
+    position_stddev: 0.10
+    orientation_stddev: 0.10
+    linear_velocity_stddev: 0.20
+    angular_velocity_stddev: 0.20
+    imu_orientation_stddev: 0.10
+    imu_angular_velocity_stddev: 0.05
+    imu_linear_acceleration_stddev: 0.20

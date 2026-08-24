@@ -1,0 +1,76 @@
+# Vendor material is large. Keep text extracts and the small product image;
+# ignore PDFs, ZIPs, installers, videos, scripts, and side-topic bundles.
+/res/**
+!/res/
+!/res/*.txt
+!/res/m260c.png
+!/res/1.*/
+!/res/1.*/**/
+!/res/1.*/**/*.txt
+!/res/2.*/
+!/res/2.*/**/
+!/res/2.*/**/*.txt
+
+/m260c_offline_dev/build/
+/m260c_offline_dev/install/
+/m260c_offline_dev/log/
+/m260c_offline_dev/logs/
+# Keep m260c_offline_dev/recordings tracked as recognition regression data.
+/m260c_offline_dev/msc/
+/m260c_offline_dev/audio/
+/m260c_offline_dev/src/**/audio/
+/m260c_offline_dev/src/**/tmp/
+/m260c_offline_dev/src/**/doc/*.pdf
+/m260c_offline_dev/src/**/config/msc/*.log
+/m260c_offline_dev/src/**/config/msc/res/asr/GrmBuilld/
+/m260c_offline_dev/*.pcm
+/m260c_offline_dev/*.wav
+/m260c_offline_dev/*.log
+/m260c_offline_dev/**/.git/
+
+# Staging copy. The SDK copy under src/.../config/msc/res/asr/common.jet
+# is the one needed by the runnable workspace.
+/common.jet
+
+/.ros/
+/.codex/
+/.agents/
+/.vscode/
+/tmp/
+/logs/
+__pycache__/
+*.py[cod]
+
+# Local credentials and generated voice-agent runtime data.
+/api_key
+/voice_agent_ws/logs/
+/voice_agent_ws/reports/
+/voice_agent_ws/recordings/
+/voice_agent_ws/.cache/
+/voice_agent_ws/**/*.sqlite
+/voice_agent_ws/**/*.sqlite3
+/voice_agent_ws/**/*.db
+/voice_agent_ws/**/*.wav
+!/voice_agent_ws/site_content/**/*.wav
+/voice_agent_ws/**/*.pcm
+/voice_agent_ws/**/*.log
+/voice_agent_ws/.venv/
+/voice_agent_ws/venv/
+/voice_agent_ws/build/
+/voice_agent_ws/install/
+/voice_agent_ws/log/
+/voice_agent_ws/config/*.bak.*
+/voice_agent_ws/guide_audio/
+
+# Android local SDKs, generated builds, and debug signing material.
+/android/.sdk/
+/android/.sdk-win/
+/android/.gradle/
+/android/.debug.keystore
+/android/local.properties
+/android/captures/
+/android/build/
+/android/app/build/
+/android/*.apk
+/android/*.apks
+/android/**/*.iml

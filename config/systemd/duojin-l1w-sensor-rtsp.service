@@ -1,0 +1,16 @@
+[Unit]
+Description=DuoJin L1W on-demand D435 and thermal H.264 RTSP gateway
+After=network.target duojin-l1w-thermal.service
+Wants=duojin-l1w-thermal.service
+
+[Service]
+Type=simple
+User=jszr
+Group=jszr
+ExecStart=/opt/duojin-l1w/mediamtx /etc/duojin-l1w-sensor-rtsp.yml
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

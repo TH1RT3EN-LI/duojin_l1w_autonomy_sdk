@@ -1,0 +1,546 @@
+M260C 离线 SDK 开发环境复现记录
+生成时间：2026-06-22
+工作目录：~/ros
+
+一、本文目的
+
+这份文件记录此前围绕轮趣科技 M260C 环形麦克风、离线命令词 SDK、WSL 开发环境所做的操作。它的用途是复现当前环境，而不是把厂家 SDK 解压产物纳入版本库。
+
+1. res/ 中的 PDF、压缩包、视频、可执行文件和 PDF 转换文本不纳入 git；少量手写 txt 或图片可按需纳入。
+2. common.jet 作为从讯飞 SDK 下载出的单独离线资源，应纳入 git。
+3. docs/ 下的 HTML/TXT 作为整理后的开发记录和复现材料，应纳入 git。
+4. 解压产物、编译产物不应纳入 git，但在此基础上编写的代码、脚本等应纳入 git。
+
+
+二、参考资料
+
+直接参考的 PDF 转换文本：
+
+1. res/2.离线命令词识别SDK使用教程(Linux、ROS)/Linux_SDK与使用教程/语音模块使用指南v2.0_20260601.pdf.txt
+   重点参考内容：
+   - 第 3 章 Linux 环境配置。
+   - “APPID和离线资源替换”：离线资源过期时替换 common.jet 和 APPID。
+   - Linux_SDK 中 common.jet 位于 bin/config/msc/res/asr。
+   - common.jet 与 GrmBuilld 同级；GrmBuilld 是识别网络缓存，可以删除后重新生成。
+   - ASR_RES_PATH、GRM_BUILD_PATH、GRM_FILE、APPID 的含义。
+   - 录音设备号通过 arecord -l 查看。
+
+2. res/2.离线命令词识别SDK使用教程(Linux、ROS)/ROS_SDK与使用教程/ROS2_SDK与使用教程/语音模块ROS2功能使用教程v3.0_20260601.pdf.txt
+   重点参考内容：
+   - ROS2 功能包的 APPID 和离线资源替换流程。
+   - ROS2 功能包中 common.jet 所在位置。
+   - 修改 APPID 后需要重新编译功能包。
+   - M2、新版 M2、M07 模式的差异。
+   - 虚拟机/主机音频设备连接注意事项。
+
+同时参考的本地资料：
+
+1. res/语音常见问题汇总手册_2026.01.16.pdf.txt
+   用于理解产品基本问答、使用边界和常见误区。
+
+2. res/m260c.png
+   用于确认 M260C 环形麦阵列外观和硬件对象。
+
+3. docs/wsl_m260c_debug.txt
+   记录 WSL + usbipd + 自定义 WSL 内核 + M260C 正确接线后的 USB/ALSA 调试过程。
+
+
+三、PDF 转换
+
+已将 res/ 下全部 PDF 递归转换为同目录的 xxx.pdf.txt。
+
+可复现命令：
+
+find res -type f -name '*.pdf' -print0 |
+while IFS= read -r -d '' pdf; do
+  pdftotext -layout "$pdf" "$pdf.txt"
+done
+
+说明：
+1. 输出文件紧贴原 PDF，例如 a.pdf -> a.pdf.txt。
+2. res/ 目录已被 .gitignore 忽略，转换出的 PDF 文本也不纳入 git。
+3. 这些 txt 用于本地检索和整理文档，不作为项目源代码。
+
+
+四、文档整理
+
+已在 docs/ 中整理 HTML 页面：
+
+1. docs/index.html
+   总览、硬件边界、资料分工。
+
+2. docs/sdk.html
+   SDK 安装流程、在线/离线能力、资源占用判断。
+
+3. docs/variants.html
+   “不依赖小车版”和“依赖小车版”的区别。
+
+4. docs/quality.html
+   语音质量、识别质量、装车后稳定性验证框架。
+
+5. docs/m260c_offline_dev.html
+   离线开发环境、WSL 桥接诊断、可选路线和运行命令。
+
+6. docs/m260c_record_recognize.html
+   保存 WAV、调用离线命令词识别服务、判断结果和排错顺序。
+
+这些 HTML 使用同一套全局 nav。nav 用于页面间跳转，不做页面内锚点导航。
+
+
+五、版本控制忽略规则
+
+.gitignore 当前规则：
+
+1. res/ 下默认忽略全部内容，只放行 res/ 根目录的 *.txt。
+2. res/ 子目录里的 txt 仍会被 /res/* 屏蔽，不会进入 git。
+3. m260c_offline_dev/ 下忽略 src、build、install、log、logs、recordings、msc、audio、根目录临时音频/日志和一层嵌套 .git 元数据。
+4. common.jet 不被 .gitignore 忽略，应按当前项目需要纳入 git。
+5. docs/ 下的整理文档不被忽略。
+
+这样做的目的：
+1. 避免把厂家原始材料、解压 SDK、编译产物和录音样本直接纳入版本库。
+2. 保留提交复现记录、操作文档、少量必要资源和后续自写代码的空间。
+3. 注意：如果后续需要把对厂家 SDK 源码的补丁纳入 git，当前 /m260c_offline_dev/src/ 规则会屏蔽它们；届时应将自写 ROS2 包放到独立源码目录，或对 src 下的特定文件做反向放行。
+
+
+六、离线 ROS2 SDK 工作区
+
+创建的工作区：
+
+~/ros/m260c_offline_dev
+
+子目录：
+
+m260c_offline_dev/src
+m260c_offline_dev/recordings
+m260c_offline_dev/logs
+
+解压的 SDK：
+
+1. 离线不依赖小车 ROS2 包：
+   res/2.离线命令词识别SDK使用教程(Linux、ROS)/ROS_SDK与使用教程/ROS2_SDK与使用教程/ROS2_SDK/不依赖小车ROS包/wheeltec_mic.zip
+
+   解压后得到：
+   m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2
+   m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_msg
+
+2. ROS2 串口依赖：
+   res/2.离线命令词识别SDK使用教程(Linux、ROS)/ROS_SDK与使用教程/ROS2_SDK与使用教程/ROS2_SDK/serial_ros2.zip
+
+   解压后得到：
+   m260c_offline_dev/src/serial_ros2
+
+可复现命令示意：
+
+mkdir -p m260c_offline_dev/src m260c_offline_dev/recordings m260c_offline_dev/logs
+unzip 'res/2.离线命令词识别SDK使用教程(Linux、ROS)/ROS_SDK与使用教程/ROS2_SDK与使用教程/ROS2_SDK/不依赖小车ROS包/wheeltec_mic.zip' -d m260c_offline_dev/src
+unzip 'res/2.离线命令词识别SDK使用教程(Linux、ROS)/ROS_SDK与使用教程/ROS2_SDK与使用教程/ROS2_SDK/serial_ros2.zip' -d m260c_offline_dev/src
+
+注意：
+1. 当前工作区路径是 ~/ros/m260c_offline_dev。
+2. wheeltec_mic_ros2/include/user_interface.h 中 source_path 已指向当前路径：
+   ~/ros/m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2
+3. 如果换目录复现，需要同步调整 source_path，否则资源路径可能找不到。
+
+
+七、系统依赖与首次构建
+
+已确认工具：
+
+/opt/ros/humble/bin/ros2
+/usr/bin/colcon
+/usr/bin/arecord
+
+已确认依赖包：
+
+libsamplerate0-dev
+libasound2-dev
+alsa-utils
+
+首次构建时曾出现 samplerate.h 缺失。安装 libsamplerate0-dev 后解决。
+
+构建命令：
+
+cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+colcon build --packages-select serial wheeltec_mic_msg wheeltec_mic_ros2 --event-handlers console_direct+
+
+构建结果：
+
+Summary: 3 packages finished
+
+厂家源码保留 warning：
+1. signed/unsigned 比较。
+2. unused variable written。
+3. finish_record_sound() 无返回值。
+4. whole_result 与字符串字面量比较。
+5. string constant 转 char*。
+
+这些 warning 没有阻断构建，但后续若要长期维护 SDK，建议单独修复。
+
+验证 ROS 包：
+
+cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 pkg list | rg '^(serial|wheeltec_mic)'
+
+当前可见：
+
+serial
+serial_driver
+wheeltec_mic_msg
+wheeltec_mic_ros2
+
+
+八、离线资源 common.jet 与 APPID 替换
+
+用户提供的新离线资源：
+
+./common.jet
+
+用户提供的新 APPID：
+
+c176cf9d
+
+参考 PDF：
+1. Linux_SDK 使用指南说明 common.jet 替换位置为 bin/config/msc/res/asr，
+   并说明 common.jet 与 GrmBuilld 同级。
+2. ROS2 功能教程说明 ROS2 功能包也需要替换 common.jet 和 APPID，
+   并在替换后重新编译功能包。
+
+ROS2 工作区中的实际 common.jet 路径：
+
+m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/msc/res/asr/common.jet
+
+执行的替换：
+
+cp common.jet m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/msc/res/asr/common.jet
+
+替换后 SHA-256：
+
+001826fad2ee207d04564d4705b331d7fb337db8da272575d8a5b1d8128d4f1f  common.jet
+001826fad2ee207d04564d4705b331d7fb337db8da272575d8a5b1d8128d4f1f  m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/msc/res/asr/common.jet
+
+重新编译安装后，安装树里的 common.jet 也一致：
+
+001826fad2ee207d04564d4705b331d7fb337db8da272575d8a5b1d8128d4f1f  m260c_offline_dev/install/wheeltec_mic_ros2/share/wheeltec_mic_ros2/config/msc/res/asr/common.jet
+
+APPID 修改位置：
+
+1. m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/launch/mic_init.launch.py
+   三个 voice_control 节点参数均改为：
+   "appid": "c176cf9d"
+
+2. m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/src/voice_control.cpp
+   默认参数改为：
+   this->declare_parameter<string>("appid","c176cf9d");
+
+修改后重新构建：
+
+cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+colcon build --packages-select serial wheeltec_mic_msg wheeltec_mic_ros2 --event-handlers console_direct+
+
+结果：
+
+Summary: 3 packages finished [1min 9s]
+1 package had stderr output: wheeltec_mic_ros2
+
+stderr 内容仍为厂家源码原有 warning，没有新的编译错误。
+
+关于 GrmBuilld：
+1. 文档说明 GrmBuilld 是识别网络缓存，可以删除后重新生成。
+2. 本次没有删除 GrmBuilld，原因是先完成资源替换和构建验证。
+3. 如果后续出现 APPID/资源不匹配、旧缓存影响识别等问题，可以再删除：
+   m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/msc/res/asr/GrmBuilld
+   然后重新运行识别流程让 SDK 生成缓存。
+
+
+九、USB/WSL/录音状态
+
+WSL 内核当前为：
+
+Linux wuzg74 5.15.153.1-microsoft-standard-WSL2+
+
+关键内核配置当前已启用：
+
+CONFIG_SOUND=y
+CONFIG_SND=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_USBIP_CORE=y
+CONFIG_USBIP_VHCI_HCD=y
+
+这些配置来自此前 WSL 内核调试，详细过程记录在：
+
+docs/wsl_m260c_debug.txt
+
+当前观察到一个表面矛盾：
+
+1. ls /dev/snd 返回：
+   ls: cannot access '/dev/snd': No such file or directory
+
+2. 但 arecord -l 已可看到录音设备：
+   card 0: XFMDPV0018 [XFM-DP-V0.0.18], device 0: USB Audio [USB Audio]
+
+3. lsusb 当前仍返回：
+   unable to initialize libusb: -99
+
+判断：
+1. 当前访问环境下 /dev/snd 路径不可见，但 ALSA 查询和实际录音可用。
+2. 因此本阶段不要只用 ls /dev/snd 判断录音是否可用，应同时看 arecord -l 和实际录音结果。
+3. lsusb 的 libusb -99 问题不阻断 ALSA 采集；USB 细节诊断仍以 dmesg、arecord、/proc/asound 为主。
+
+
+十、录音验证
+
+在替换 common.jet 和 APPID、重新构建后，执行了实际录音：
+
+cd ~/ros
+arecord -D hw:0,0 -d 3 -c 1 -r 16000 -f S16_LE -t wav m260c_offline_dev/recordings/m260c_after_resource.wav
+
+命令输出：
+
+Recording WAVE 'm260c_offline_dev/recordings/m260c_after_resource.wav' : Signed 16 bit Little Endian, Rate 16000 Hz, Mono
+
+文件验证：
+
+file m260c_offline_dev/recordings/m260c_after_resource.wav
+
+结果：
+
+m260c_offline_dev/recordings/m260c_after_resource.wav: RIFF (little-endian) data, WAVE audio, Microsoft PCM, 16 bit, mono 16000 Hz
+
+文件大小：
+
+94K
+
+结论：
+1. M260C 当前可以通过 ALSA 录制 16kHz、16bit、mono WAV。
+2. 录音文件位于被忽略的 m260c_offline_dev/recordings/ 中，不进入 git。
+3. 后续质量验证应在 recordings/ 中保存多距离、多角度、多噪声条件样本。
+
+
+十一、下一次从干净环境复现的建议顺序
+
+1. 重新编译 WSL【参见另外文件】
+
+2. 创建离线 SDK 工作区：
+   mkdir -p m260c_offline_dev/src m260c_offline_dev/recordings m260c_offline_dev/logs
+
+3. 解压 ROS2 不依赖小车 SDK 与 serial_ros2。
+
+4. 安装依赖：
+   sudo apt install libsamplerate0-dev libasound2-dev alsa-utils
+
+5. 按实际路径修正 source_path：
+   m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/include/user_interface.h
+
+6. 复制 common.jet：
+   cp common.jet m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/msc/res/asr/common.jet
+
+7. 替换 APPID：
+   - launch/mic_init.launch.py 中的 appid。
+   - src/voice_control.cpp 中的默认 appid。
+
+8. 构建：
+   cd m260c_offline_dev
+   source /opt/ros/humble/setup.bash
+   colcon build --packages-select serial wheeltec_mic_msg wheeltec_mic_ros2 --event-handlers console_direct+
+
+9. 验证包：
+    source install/setup.bash
+    ros2 pkg list | rg '^(serial|wheeltec_mic)'
+
+10. 验证录音：
+    arecord -l
+    arecord -D hw:0,0 -d 3 -c 1 -r 16000 -f S16_LE -t wav recordings/m260c-test.wav
+    file recordings/m260c-test.wav
+
+11. 启动离线识别服务：
+    mkdir -p logs/ros
+    export ROS_LOG_DIR=~/ros/m260c_offline_dev/logs/ros
+    ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2
+
+12. 在另一个终端调用识别服务：
+    cd ~/ros/m260c_offline_dev
+    export ROS_LOG_DIR=~/ros/m260c_offline_dev/logs/ros
+    source /opt/ros/humble/setup.bash
+    source install/setup.bash
+    ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"
+
+注意：
+1. 如果 arecord -l 中设备名不是 L6Microphone，而是 XFMDPV0018，可以优先用 hw:0,0 验证录音。
+2. 如果 launch 中 record_device_name 与实际声卡名不一致，需要改为实际可用设备，例如：
+   hw:0,0
+   或 arecord -l 显示的 hw:CARD=...,DEV=0 形式。
+3. 如果出现 11212、10111、11210 一类错误，优先检查 common.jet、APPID、GrmBuilld 缓存是否匹配。
+
+
+十二、离线识别服务验证
+
+本次在沙箱外运行了一次受控探测，原因是普通 Codex 沙箱中 ROS2 DDS 创建 UDP socket 会被拒绝。
+
+启动节点：
+
+cd ~/ros/m260c_offline_dev
+mkdir -p logs/ros logs/recognition
+export ROS_LOG_DIR=~/ros/m260c_offline_dev/logs/ros
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2
+
+调用服务：
+
+ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"
+
+节点输出包含：
+
+Initialization Offline resource parameter success
+开始一次语音识别
+停止录音
+关键字的置信度: [0]
+
+服务响应：
+
+result='fail'
+fail_reason='low_confidence error or 11212_license_expired_error'
+text=' '
+
+判断：
+1. 离线识别服务已经能启动、录音并返回响应。
+2. 这次没有刻意在录音窗口内说出语法中的命令词，所以低置信度失败是合理结果。
+3. 下一步人工验证时，应在服务调用后 5 秒内说出 config/call.bnf 中已有命令词。
+4. 当前 SDK 节点默认不是读取已有 WAV 文件识别；若要识别录好的 WAV，需要新增文件输入包装器或修改 voice_control.cpp 的录音入口。
+5. 注意区分真正的 11212 与厂家代码的合并提示：如果终端启动 voice_control 时打印 fail_reason :11212，是真正的离线资源/授权问题；如果只是服务响应 fail_reason='low_confidence error or 11212_license_expired_error'，可能只是置信度低，因为 voice_control.cpp 在低置信度分支硬编码了这串合并提示。
+
+十三、用户现场复测
+
+在只调用已有 /get_offline_result_srv、不重新启动 voice_control 的条件下，执行：
+
+ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"
+
+结果：
+
+result='ok'
+fail_reason=''
+text='小车停'
+
+判断：
+1. 离线识别链路已经打通，低置信度不是 common.jet、APPID、ALSA 录音或 ROS2 服务不可用导致。
+2. 下一步问题是命令词混淆与识别准确率，而不是 SDK 安装问题。
+3. 后续应做固定命令词混淆矩阵：小车前进、小车后退、小车停各至少 10 次，记录返回文本和置信度。
+
+
+十四、单节点运行经验
+
+人工测试时只运行 voice_control，不同时运行 mic_init.launch.py、base.launch.py、call_recognition 或另一个旧终端里的 voice_control。
+
+当前成功状态的检查结果：
+
+1. ros2 node list 只显示：
+   /voice_control
+
+2. ros2 service list | rg "get_offline|voice|mic" 显示：
+   /get_offline_result_srv
+   /voice_control/describe_parameters
+   /voice_control/get_parameter_types
+   /voice_control/get_parameters
+   /voice_control/list_parameters
+   /voice_control/set_parameters
+   /voice_control/set_parameters_atomically
+
+3. ps 里看到一组 ros2 run 包装进程和一个 voice_control 子进程是正常的，例如：
+   /usr/bin/python3 /opt/ros/humble/bin/ros2 run wheeltec_mic_ros2 voice_control ...
+   .../install/wheeltec_mic_ros2/lib/wheeltec_mic_ros2/voice_control ...
+
+出现多组 voice_control，或者同时存在 ros2 launch wheeltec_mic_ros2 ...、call_recognition 时，应先停止旧终端或 kill 对应 PID。多个节点会造成两类问题：
+1. 服务请求被旧节点接走，用户以为调用的是新节点，其实不是。
+2. 新节点启动或识别时打开 hw:0,0 失败，报 Device or resource busy。
+
+成功经验：
+1. 先确认只有一个 /voice_control。
+2. 服务调用打印 making request 后再开始说话。
+3. 先说语法内短命令，例如“小车停”，不要用“你好”测试。
+4. confidence_threshold=0 只用于确认链路，不代表识别有效；正式测试用 20，必要时临时降到 10。
+5. 服务响应里的 low_confidence error or 11212_license_expired_error 是低置信度分支的硬编码合并提示；只有启动 voice_control 时直接打印 fail_reason :11212，才按真正 11212 处理。
+
+
+十五、数字键触发识别
+
+已修改 voice_control：
+
+1. 保留原 /get_offline_result_srv 服务接口。
+2. 增加交互式键盘线程。
+3. 直接在终端运行 voice_control 时，按 1 到 9 会立即触发对应秒数的离线识别。
+4. 按 q 会退出 voice_control。
+5. 后台运行、重定向运行或没有 TTY 时，键盘触发自动禁用。
+6. 键盘触发和 ROS2 service 共用同一把识别锁，避免多个请求同时抢 hw:0,0。
+
+运行方式：
+
+cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2
+
+看到键盘触发提示后，按 5，然后在 5 秒内说 config/call.bnf 中的命令词。
+
+实测经验：
+1. 1 到 3 秒窗口偏短，容易出现 no_valid_sound 或 confidence=0。
+2. 4 到 5 秒开始明显稳定，当前建议把 4 或 5 作为默认人工测试时长。
+3. “达到离线命令词识别时长上限”表示超时线程按设定结束录音，不是数组越界或内存越界。
+
+构建验证：
+
+colcon build --packages-select wheeltec_mic_ros2 --event-handlers console_direct+
+
+结果：
+
+Summary: 1 package finished
+
+仍存在厂家源码原有 warning，例如 signed/unsigned 比较、unused variable、finish_record_sound 无返回值、字符串字面量比较；这些 warning 未阻断构建。
+
+
+十六、当前识别不稳定性记录
+
+当前通常说语法内命令可以成功，但仍会间歇出现：
+
+1. result='fail', fail_reason='no_valid_sound error'
+2. result='fail', fail_reason='low_confidence error or 11212_license_expired_error'
+
+暂时判断：
+1. no_valid_sound 更像录音窗口内没有被 SDK 判定为有效语音，可能与按键/服务调用后说话时机、音量、距离或 VAD 有关。
+2. low_confidence 更像已录到声音，但没有稳定匹配到 BNF 命令词。
+3. 这两个现象先作为语音质量和命令词准确率风险记录，不再阻塞服务开发。
+
+临时经验：
+1. 用数字键触发，按键后再说话，减少服务调用时机不确定性。
+2. 数字键优先按 4 或 5；1 到 3 只适合调试按键和超时逻辑。
+3. 优先测试“小车停”这类短命令。
+4. 再做“小车前进”“小车后退”“小车停”的混淆矩阵。
+5. 若某些短命令经常混淆，后续改成差异更大的业务命令词。
+
+
+十七、Git 忽略策略调整
+
+.gitignore 已调整为不再屏蔽 m260c_offline_dev/src。
+
+保留在 git 中的内容：
+1. m260c_offline_dev/src 下的源码、配置和后续自写程序。
+2. common.jet。
+3. docs 下的整理文档。
+
+继续忽略的内容：
+1. m260c_offline_dev/build
+2. m260c_offline_dev/install
+3. m260c_offline_dev/log
+4. m260c_offline_dev/logs
+5. m260c_offline_dev/recordings
+6. m260c_offline_dev/msc
+7. m260c_offline_dev/src/**/audio
+8. m260c_offline_dev/src/**/tmp
+9. m260c_offline_dev/src/**/config/msc/*.log
+10. m260c_offline_dev/src/**/config/msc/res/asr/GrmBuilld
+
+这样后续重要程序不会因为整个 m260c_offline_dev/src 被忽略而丢出 git 状态；运行产物、录音样本、日志和语法缓存仍不会污染提交。

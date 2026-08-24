@@ -1,0 +1,6 @@
+{
+  "knowledge_dir": "site_content/knowledge",
+  "index_path": ".cache/knowledge.sqlite",
+  "chunk_chars": 900,
+  "top_k": 3
+}

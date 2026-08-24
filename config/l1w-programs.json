@@ -1,0 +1,22 @@
+{
+  "programs": [
+    {
+      "id": "mapping",
+      "label": "激光建图",
+      "description": "启动无界面的激光雷达惯性建图；保持手动遥控可用。",
+      "exclusive_sdk": false,
+      "argv": [
+        "bash", "-c", "exec \"${DUOJIN_WORKFLOW_LAUNCHER}\" mapping"
+      ]
+    },
+    {
+      "id": "navigation",
+      "label": "自主导航",
+      "description": "加载已审核地图并启动定位导航；启动期间暂停手动 SDK 遥控。",
+      "exclusive_sdk": true,
+      "argv": [
+        "bash", "-c", "exec \"${DUOJIN_WORKFLOW_LAUNCHER}\" navigation"
+      ]
+    }
+  ]
+}

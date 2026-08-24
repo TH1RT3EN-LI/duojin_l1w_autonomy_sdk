@@ -1,0 +1,15 @@
+[Unit]
+Description=DuoJin L1W Android remote gateway
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/jszr/zsibot_roamerx_lite
+Environment=DUOJIN_GATEWAY_ENV_FILE=/home/jszr/zsibot_roamerx_lite/config/l1w-remote-gateway.env
+ExecStart=/home/jszr/zsibot_roamerx_lite/scripts/run_l1w_remote_gateway_host.sh
+Restart=on-failure
+RestartSec=2
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

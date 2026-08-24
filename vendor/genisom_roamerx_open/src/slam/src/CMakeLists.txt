@@ -13,8 +13,6 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -g -DNDEBUG")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_definitions(-DROOT_DIR="$ENV{HOME}/.jszr")
-
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "(x86)|(X86)|(amd64)|(AMD64)")
   include(ProcessorCount)
   ProcessorCount(N)
@@ -72,6 +70,11 @@ file(GLOB_RECURSE SLAM_SDK
      CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+list(
+  REMOVE_ITEM
+  SLAM_SDK
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/pcd2grid.cpp"
+)
 
 include_directories(inlcude
         ${PCL_INCLUDE_DIRS}
@@ -80,19 +83,95 @@ include_directories(inlcude
         ${CMAKE_CURRENT_LIST_DIR}/include
 )
 
+add_library(robot_slam_pcd2grid src/pcd2grid.cpp)
+target_include_directories(
+  robot_slam_pcd2grid
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+    ${PCL_INCLUDE_DIRS}
+    ${OpenCV_INCLUDE_DIRS}
+)
+target_link_libraries(
+  robot_slam_pcd2grid
+  ${PCL_LIBRARIES}
+  ${OpenCV_LIBRARIES}
+)
+ament_target_dependencies(
+  robot_slam_pcd2grid
+  rclcpp
+  nav_msgs
+  sensor_msgs
+  pcl_ros
+  pcl_conversions
+)
+
 add_executable(mapping ${SLAM_SDK} test/mapping_demo.cpp)
 
-target_link_libraries(mapping ${PCL_LIBRARIES} ${OpenCV_LIBRARIES})
+target_link_libraries(
+  mapping
+  robot_slam_pcd2grid
+  ${PCL_LIBRARIES}
+  ${OpenCV_LIBRARIES}
+)
 
 ament_target_dependencies(mapping ${dependencies})
 
-install(TARGETS mapping
-  DESTINATION lib/${PROJECT_NAME}
+install(
+  TARGETS mapping
+  RUNTIME DESTINATION lib/${PROJECT_NAME}
 )
+install(
+  TARGETS robot_slam_pcd2grid
+  EXPORT robot_slam_pcd2grid_targets
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
+install(DIRECTORY include/ DESTINATION include)
 
 install(
   DIRECTORY config launch rviz
   DESTINATION share/${PROJECT_NAME}
+)
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(
+    pcd2grid_test
+    test/pcd2grid_test.cpp
+  )
+  target_link_libraries(pcd2grid_test robot_slam_pcd2grid)
+  target_include_directories(
+    pcd2grid_test
+    PRIVATE
+      ${PCL_INCLUDE_DIRS}
+      ${OpenCV_INCLUDE_DIRS}
+      ${CMAKE_CURRENT_LIST_DIR}/include
+  )
+  target_link_libraries(
+    pcd2grid_test
+    ${PCL_LIBRARIES}
+    ${OpenCV_LIBRARIES}
+  )
+  ament_target_dependencies(
+    pcd2grid_test
+    rclcpp
+    nav_msgs
+    sensor_msgs
+    pcl_ros
+    pcl_conversions
+  )
+endif()
+
+ament_export_targets(robot_slam_pcd2grid_targets HAS_LIBRARY_TARGET)
+ament_export_dependencies(
+  rclcpp
+  nav_msgs
+  sensor_msgs
+  pcl_ros
+  pcl_conversions
+  PCL
 )
 
 ament_package()

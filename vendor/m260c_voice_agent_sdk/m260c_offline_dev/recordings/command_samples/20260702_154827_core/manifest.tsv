@@ -1,0 +1,17 @@
+index	repeat	phrase	device	duration_sec	file
+001	01	小车前进	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/001_r01.wav
+002	01	小车后退	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/002_r01.wav
+003	01	小车停	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/003_r01.wav
+004	01	小车左转	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/004_r01.wav
+005	01	小车右转	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/005_r01.wav
+006	01	小车过来	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/006_r01.wav
+007	01	小车休眠	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/007_r01.wav
+008	01	小车自主建图	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/008_r01.wav
+009	01	小车导航	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/009_r01.wav
+010	01	小车雷达跟随	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/010_r01.wav
+011	01	小车去I点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/011_r01.wav
+012	01	小车去J点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/012_r01.wav
+013	01	小车去K点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/013_r01.wav
+014	01	小车去O点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/014_r01.wav
+015	01	小车去P点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/015_r01.wav
+016	01	小车去Q点	hw:0,0	3	m260c_offline_dev/recordings/command_samples/20260702_154827_core/016_r01.wav

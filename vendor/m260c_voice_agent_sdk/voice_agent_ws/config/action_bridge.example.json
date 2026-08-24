@@ -1,0 +1,15 @@
+{
+  "bridge_id": "m260c-real-dog-command-bridge",
+  "timeout_s": 10,
+  "advance_on_fail": true,
+  "require_execution_evidence": true,
+  "commands": {
+    "stop": ["/absolute/path/to/real_robot_sdk_wrapper", "stop"],
+    "move_forward": ["/absolute/path/to/real_robot_sdk_wrapper", "move_forward"],
+    "move_backward": ["/absolute/path/to/real_robot_sdk_wrapper", "move_backward"],
+    "turn_left": ["/absolute/path/to/real_robot_sdk_wrapper", "turn_left"],
+    "turn_right": ["/absolute/path/to/real_robot_sdk_wrapper", "turn_right"],
+    "sit": ["/absolute/path/to/real_robot_sdk_wrapper", "sit"],
+    "stand": ["/absolute/path/to/real_robot_sdk_wrapper", "stand"]
+  }
+}

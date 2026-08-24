@@ -1,0 +1,13 @@
+[Unit]
+Description=DuoJin L1W on-demand H.264 HLS remux
+After=network-online.target robot-launch.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/app_launch/mediamtx /opt/duojin-l1w/mono-hls.yml
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

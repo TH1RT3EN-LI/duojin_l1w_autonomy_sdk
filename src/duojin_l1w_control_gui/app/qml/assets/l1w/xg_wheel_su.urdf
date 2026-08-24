@@ -1,0 +1,629 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="DOG">
+  <link name="BASE_LINK">
+    <inertial>
+      <origin xyz="0.0054244583 -0.00036330247 0.0060908623" rpy="0 0 0" />
+      <mass value="6.2672" />
+      <inertia ixx="0.027359128" ixy="-0.000016710628" ixz="0.0008748801" iyy="0.084984679" iyz="-0.000013572831" izz="0.099223551" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/BASE_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/BASE_LINK.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="FBL_ABAD_LINK">
+    <inertial>
+      <origin xyz="-0.027074453 -0.015458828 0.0000094167931" rpy="0 0 0" />
+      <mass value="0.45409769" />
+      <inertia ixx="0.000251027" ixy="0.000153060" ixz="0.0000000321747" iyy="0.0004874808" iyz="-0.0000000208886" izz="0.00054102144" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_ABAD_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    
+  </link>
+  <joint name="FBL_ABAD_JOINT" type="revolute">
+    <origin xyz="0.17449 0.062 0" rpy="0 0 0" />
+    <parent link="BASE_LINK" />
+    <child link="FBL_ABAD_LINK" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4887" upper="0.4887" effort="30" velocity="28" />
+  </joint>
+  <link name="FBL_HIP_LINK">
+    <inertial>
+      <origin xyz="-0.00334388 -0.042909 -0.0216077" rpy="0 0 0" />
+      <mass value="1.5541843" />
+      <inertia ixx="0.0069465757" ixy="0.00024600926" ixz="-0.00044260461" iyy="0.0047644743" iyz="0.0014434247" izz="0.0032561192" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_HIP_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+      <collision>
+      <origin xyz="-0.01 0 -0.06" rpy="0 0.2 0" />
+      <geometry>
+        <box size="0.04 0.02 0.18" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FBL_HIP_JOINT" type="revolute">
+    <origin xyz="0 0.097412 0" rpy="0 0 0" />
+    <parent link="FBL_ABAD_LINK" />
+    <child link="FBL_HIP_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.1519" upper="2.967" effort="30" velocity="28" />
+  </joint>
+  <link name="FBL_KNEE_LINK">
+    <inertial>
+      <origin xyz="0.00581457 0.02132183 -0.1663067" rpy="0 0 0" />
+      <mass value="0.85705614" />
+      <inertia ixx="0.03016636" ixy="-0.00000739" ixz="0.00057521" iyy="0.02983215" iyz="0.00399466" izz="0.00127827" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_KNEE_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+        <collision>
+      <origin xyz="0.021 0 -0.06" rpy="0 -0.18 0" />
+      <geometry>
+        <box size="0.02 0.02 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FBL_KNEE_JOINT" type="revolute">
+    <origin xyz="0 0 -0.2" rpy="0 0 0" />
+    <parent link="FBL_HIP_LINK" />
+    <child link="FBL_KNEE_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.723" upper="-0.602" effort="30" velocity="28" />
+  </joint>
+  <link name="FBL_FOOT_LINK">
+    <inertial>
+      <origin xyz="-0.00004701 0.04379637 0" rpy="0 0 0" />
+      <mass value="0.72612231" />
+      <inertia ixx="0.00256321" ixy="0.00000148" ixz="0" iyy="0.00212411" iyz="0" izz="0.00256311" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_FOOT_LINK_OUTER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_outer">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_FOOT_LINK_INNER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_inner">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FBL_FOOT_LINK.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FBL_FOOT_JOINT" type="revolute">
+    <origin xyz="0 0 -0.218999" rpy="0 0 0" />
+    <parent link="FBL_KNEE_LINK" />
+    <child link="FBL_FOOT_LINK" />
+    <axis xyz="0 1 0" />
+<limit lower="-99999" upper="99999" effort="9" velocity="160" />
+  </joint>
+  <link name="FAR_ABAD_LINK">
+    <inertial>
+      <origin xyz="-0.027074453 0.015458828 -0.0000094167931" rpy="0 0 0" />
+      <mass value="0.45409769" />
+      <inertia ixx="0.000251027" ixy="-0.000153060" ixz="-0.0000000321747" iyy="0.0004874808" iyz="-0.0000000208886" izz="0.00054102144" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_ABAD_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    
+  </link>
+  <joint name="FAR_ABAD_JOINT" type="revolute">
+    <origin xyz="0.17449 -0.062 0" rpy="0 0 0" />
+    <parent link="BASE_LINK" />
+    <child link="FAR_ABAD_LINK" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4887" upper="0.4887" effort="30" velocity="28" />
+  </joint>
+  <link name="FAR_HIP_LINK">
+    <inertial>
+      <origin xyz="-0.0034244521 0.0427302652 -0.022325654" rpy="0 0 0" />
+      <mass value="1.553857" />
+      <inertia ixx="0.0071458222" ixy="-0.00025057726" ixz="-0.000457345" iyy="0.0049559736" iyz="-0.0014871635" izz="0.0032698207" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_HIP_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-0.01 0 -0.06" rpy="0 0.2 0" />
+      <geometry>
+        <box size="0.04 0.02 0.18" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FAR_HIP_JOINT" type="revolute">
+    <origin xyz="0 -0.097399 0" rpy="0 0 0" />
+    <parent link="FAR_ABAD_LINK" />
+    <child link="FAR_HIP_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.1519" upper="2.967" effort="30" velocity="28" />
+  </joint>
+  <link name="FAR_KNEE_LINK">
+    <inertial>
+      <origin xyz="0.00540539 -0.02125709 -0.16629407" rpy="0 0 0" />
+      <mass value="0.85904206" />
+      <inertia ixx="0.03020795" ixy="-0.00000416" ixz="0.00049713" iyy="0.0298777" iyz="-0.00398644" izz="0.00128245" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_KNEE_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0.021 0 -0.06" rpy="0 -0.18 0" />
+      <geometry>
+        <box size="0.02 0.02 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FAR_KNEE_JOINT" type="revolute">
+    <origin xyz="0 0 -0.2" rpy="0 0 0" />
+    <parent link="FAR_HIP_LINK" />
+    <child link="FAR_KNEE_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.723" upper="-0.602" effort="30" velocity="28" />
+  </joint>
+  <link name="FAR_FOOT_LINK">
+    <inertial>
+      <origin xyz="-0.00004416 -0.04379637 0" rpy="0 0 0" />
+      <mass value="0.72612231" />
+      <inertia ixx="0.00256321" ixy="-0.00000144" ixz="0" iyy="0.00212411" iyz="0" izz="0.00256311" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_FOOT_LINK_OUTER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_outer">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_FOOT_LINK_INNER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_inner">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FAR_FOOT_LINK.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="FAR_FOOT_JOINT" type="revolute">
+    <origin xyz="0 0 -0.218999" rpy="0 0 0" />
+    <parent link="FAR_KNEE_LINK" />
+    <child link="FAR_FOOT_LINK" />
+    <axis xyz="0 1 0" />
+<limit lower="-99999" upper="99999" effort="9" velocity="160" />
+  </joint>
+  <link name="RAR_ABAD_LINK">
+    <inertial>
+      <origin xyz="0.027074453 0.015458828 0.0000094167931" rpy="0 0 0" />
+      <mass value="0.45409769" />
+      <inertia ixx="0.000251027" ixy="0.000153060" ixz="-0.0000000321747" iyy="0.0004874808" iyz="0.0000000208886" izz="0.00054102144" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_ABAD_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    
+  </link>
+  <joint name="RAR_ABAD_JOINT" type="revolute">
+    <origin xyz="-0.17449 -0.062 0" rpy="0 0 0" />
+    <parent link="BASE_LINK" />
+    <child link="RAR_ABAD_LINK" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4887" upper="0.4887" effort="30" velocity="28" />
+  </joint>
+  <link name="RAR_HIP_LINK">
+    <inertial>
+      <origin xyz="-0.0034244521 0.0427302652 -0.022325654" rpy="0 0 0" />
+      <mass value="1.553857" />
+      <inertia ixx="0.0071458222" ixy="-0.00025057726" ixz="-0.000457345" iyy="0.0049559736" iyz="-0.0014871635" izz="0.0032698207" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_HIP_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-0.01 0 -0.06" rpy="0 0.2 0" />
+      <geometry>
+        <box size="0.04 0.02 0.18" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RAR_HIP_JOINT" type="revolute">
+    <origin xyz="0 -0.0974 0" rpy="0 0 0" />
+    <parent link="RAR_ABAD_LINK" />
+    <child link="RAR_HIP_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.1519" upper="2.967" effort="30" velocity="28" />
+  </joint>
+  <link name="RAR_KNEE_LINK">
+    <inertial>
+      <origin xyz="0.00540539 -0.02125709 -0.16629407" rpy="0 0 0" />
+      <mass value="0.85904206" />
+      <inertia ixx="0.03020795" ixy="-0.00000416" ixz="0.00049713" iyy="0.0298777" iyz="-0.00398644" izz="0.00128245" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_KNEE_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+      <collision>
+      <origin xyz="0.021 0 -0.06" rpy="0 -0.18 0" />
+      <geometry>
+        <box size="0.02 0.02 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RAR_KNEE_JOINT" type="revolute">
+    <origin xyz="0 0 -0.2" rpy="0 0 0" />
+    <parent link="RAR_HIP_LINK" />
+    <child link="RAR_KNEE_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.723" upper="-0.602" effort="30" velocity="28" />
+  </joint>
+  <link name="RAR_FOOT_LINK">
+    <inertial>
+      <origin xyz="-0.00004416 -0.04379637 0" rpy="0 0 0" />
+      <mass value="0.72612231" />
+      <inertia ixx="0.00256321" ixy="-0.00000144" ixz="0" iyy="0.00212411" iyz="0" izz="00.00256311" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_FOOT_LINK_OUTER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_outer">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_FOOT_LINK_INNER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_inner">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RAR_FOOT_LINK.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RAR_FOOT_JOINT" type="revolute">
+    <origin xyz="0 0 -0.218999" rpy="0 0 0" />
+    <parent link="RAR_KNEE_LINK" />
+    <child link="RAR_FOOT_LINK" />
+    <axis xyz="0 1 0" />
+<limit lower="-99999" upper="99999" effort="9" velocity="160" />
+  </joint>
+  <link name="RBL_ABAD_LINK">
+    <inertial>
+      <origin xyz="0.027074453 -0.015458828 -0.0000094167931" rpy="0 0 0" />
+      <mass value="0.45409769" />
+      <inertia ixx="0.000251027" ixy="-0.000153060" ixz="0.0000000321747" iyy="0.0004874808" iyz="0.0000000208886" izz="0.00054102144" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_ABAD_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    
+  </link>
+  <joint name="RBL_ABAD_JOINT" type="revolute">
+    <origin xyz="-0.17449 0.062 0" rpy="0 0 0" />
+    <parent link="BASE_LINK" />
+    <child link="RBL_ABAD_LINK" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.4887" upper="0.4887" effort="30" velocity="28" />
+  </joint>
+  <link name="RBL_HIP_LINK">
+    <inertial>
+      <origin xyz="-0.00334388 -0.042909 -0.0216077" rpy="0 0 0" />
+      <mass value="1.5541843" />
+      <inertia ixx="0.0069465757" ixy="0.00024600926" ixz="-0.00044260461" iyy="0.0047644743" iyz="0.0014434247" izz="0.0032561192" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_HIP_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-0.01 0 -0.06" rpy="0 0.2 0" />
+      <geometry>
+        <box size="0.04 0.02 0.18" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RBL_HIP_JOINT" type="revolute">
+    <origin xyz="0 0.097412 0" rpy="0 0 0" />
+    <parent link="RBL_ABAD_LINK" />
+    <child link="RBL_HIP_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.1519" upper="2.967" effort="30" velocity="28" />
+  </joint>
+  <link name="RBL_KNEE_LINK">
+    <inertial>
+      <origin xyz="0.00581457 0.02132183 -0.1663067" rpy="0 0 0" />
+      <mass value="0.85705614" />
+      <inertia ixx="0.03016636" ixy="-0.00000739" ixz="0.00057521" iyy="0.02983215" iyz="0.00399466" izz="0.00127827" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_KNEE_LINK.STL" />
+      </geometry>
+      <material name="">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+  <collision>
+      <origin xyz="0.021 0 -0.06" rpy="0 -0.18 0" />
+      <geometry>
+        <box size="0.02 0.02 0.11" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RBL_KNEE_JOINT" type="revolute">
+    <origin xyz="0 0 -0.2" rpy="0 0 0" />
+    <parent link="RBL_HIP_LINK" />
+    <child link="RBL_KNEE_LINK" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.723" upper="-0.602" effort="30" velocity="28" />
+  </joint>
+  <link name="RBL_FOOT_LINK">
+    <inertial>
+      <origin xyz="-0.00004701 0.04379637 0" rpy="0 0 0" />
+      <mass value="0.72612231" />
+      <inertia ixx="0.00256321" ixy="0.00000148" ixz="0" iyy="0.00212411" iyz="0" izz="0.00256311" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_FOOT_LINK_OUTER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_outer">
+        <color rgba="0.18 0.18 0.18 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_FOOT_LINK_INNER_VISUAL.STL" />
+      </geometry>
+      <material name="wheel_inner">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RBL_FOOT_LINK.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="RBL_FOOT_JOINT" type="revolute">
+    <origin xyz="0 0 -0.218999" rpy="0 0 0" />
+    <parent link="RBL_KNEE_LINK" />
+    <child link="RBL_FOOT_LINK" />
+    <axis xyz="0 1 0" />
+<limit lower="-99999" upper="99999" effort="9" velocity="160" />
+  </joint>
+  <link name="SSZ_UPER_LINK">
+    <inertial>
+      <origin xyz=" 0.01263504  0.00032879  0.09809428" rpy="0 0 0" />
+      <mass value="2.1" />
+      <inertia ixx="0.00446414" ixy="0.00010078" ixz="-0.00386098" iyy="0.05793496" iyz="0.00001361" izz="0.05998999" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_UPER_LINK_BODY.STL" />
+      </geometry>
+      <material name="upper_body">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+    
+  </link>
+  <joint name="SSZ_UPER_JOINT" type="fixed" dont_collapse="true">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="BASE_LINK" />
+    <child link="SSZ_UPER_LINK" />
+  </joint>
+  <link name="SSZ_LIDAR_BODY_LINK">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="1e-6" />
+      <inertia ixx="1e-9" ixy="0" ixz="0" iyy="1e-9" iyz="0" izz="1e-9" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_LIDAR_BODY.STL" />
+      </geometry>
+      <material name="lidar_body">
+        <color rgba="0.08 0.10 0.14 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="SSZ_LIDAR_BODY_JOINT" type="fixed" dont_collapse="true">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="SSZ_UPER_LINK" />
+    <child link="SSZ_LIDAR_BODY_LINK" />
+  </joint>
+  <link name="SSZ_LIDAR_COVER_LINK">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="1e-6" />
+      <inertia ixx="1e-9" ixy="0" ixz="0" iyy="1e-9" iyz="0" izz="1e-9" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_LIDAR_COVER.STL" />
+      </geometry>
+      <material name="lidar_cover">
+        <color rgba="0.05 0.05 0.06 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="SSZ_LIDAR_COVER_JOINT" type="fixed" dont_collapse="true">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="SSZ_UPER_LINK" />
+    <child link="SSZ_LIDAR_COVER_LINK" />
+  </joint>
+  <link name="SSZ_RTK_A_LINK">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="1e-6" />
+      <inertia ixx="1e-9" ixy="0" ixz="0" iyy="1e-9" iyz="0" izz="1e-9" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_RTK_A_UPPER.STL" />
+      </geometry>
+      <material name="rtk_a_upper">
+        <color rgba="0.05 0.05 0.06 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_RTK_A_BASE.STL" />
+      </geometry>
+      <material name="rtk_a_base">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="SSZ_RTK_A_JOINT" type="fixed" dont_collapse="true">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="SSZ_UPER_LINK" />
+    <child link="SSZ_RTK_A_LINK" />
+  </joint>
+  <link name="SSZ_RTK_B_LINK">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="1e-6" />
+      <inertia ixx="1e-9" ixy="0" ixz="0" iyy="1e-9" iyz="0" izz="1e-9" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_RTK_B_UPPER.STL" />
+      </geometry>
+      <material name="rtk_b_upper">
+        <color rgba="0.05 0.05 0.06 1" />
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/SSZ_RTK_B_BASE.STL" />
+      </geometry>
+      <material name="rtk_b_base">
+        <color rgba="0.619608 0.603922 0.533333 1" />
+      </material>
+    </visual>
+  </link>
+  <joint name="SSZ_RTK_B_JOINT" type="fixed" dont_collapse="true">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="SSZ_UPER_LINK" />
+    <child link="SSZ_RTK_B_LINK" />
+  </joint>
+</robot>

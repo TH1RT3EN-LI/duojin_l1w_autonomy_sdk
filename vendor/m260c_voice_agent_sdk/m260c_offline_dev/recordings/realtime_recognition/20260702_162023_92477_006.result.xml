@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?><nlp>
+  <version>1.1</version>
+  <rawtext>小车左转</rawtext>
+  <confidence>34</confidence>
+  <engine>local</engine>
+  <result>
+    <focus>小车|左|转</focus>
+    <confidence>37|72|32</confidence>
+    <object>
+      <小车 id="65535">小车</小车>
+      <左 id="65535">左</左>
+      <转 id="65535">转</转>
+    </object>
+  </result>
+</nlp>

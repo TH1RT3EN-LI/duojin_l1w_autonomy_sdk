@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 离线开发环境</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 离线开发环境</h1>
+    <p>记录本次在 WSL 中用“不依赖小车 ROS 包”的离线 SDK 建立开发环境、编译结果、录音尝试和下一步桥接方案。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html" aria-current="page">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>设计意图</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>隔离供应商 SDK</h3>
+          <p>新建 <code>~/ros/m260c_offline_dev</code>，把厂家离线 SDK 放在独立工作区中编译，避免污染现有 ROS 项目。</p>
+        </article>
+        <article class="info-box">
+          <h3>先验证软件面</h3>
+          <p>先确认 ROS2 包、消息、串口依赖和本地编译链路成立；硬件直连、USB 音频和串口透传作为集成条件单独验证。</p>
+        </article>
+        <article class="info-box">
+          <h3>不绑定厂家小车</h3>
+          <p>采用 <code>ROS2_SDK/不依赖小车ROS包</code>，目标是取得唤醒、录音、识别和事件输出，再由你的程序自己映射到四轮车控制接口。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>执行步骤</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>步骤</th>
+            <th>操作</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>建立目录</td>
+            <td>创建 <code>src</code>、<code>recordings</code>、<code>logs</code>。</td>
+            <td>工作区已存在：<code>m260c_offline_dev</code>。</td>
+          </tr>
+          <tr>
+            <td>解压离线 SDK</td>
+            <td>解压 <code>wheeltec_mic.zip</code> 到 <code>src</code>。</td>
+            <td>得到 <code>wheeltec_mic_ros2</code> 和 <code>wheeltec_mic_msg</code>。</td>
+          </tr>
+          <tr>
+            <td>解压串口依赖</td>
+            <td>解压 <code>serial_ros2.zip</code> 到 <code>src</code>。</td>
+            <td>得到 ROS2 串口包 <code>serial</code>。</td>
+          </tr>
+          <tr>
+            <td>检查工具</td>
+            <td>确认 <code>ros2</code>、<code>colcon</code>、<code>arecord</code> 可用。</td>
+            <td>ROS2 Humble、colcon 和 ALSA 工具已可调用。</td>
+          </tr>
+          <tr>
+            <td>检查依赖</td>
+            <td>确认 <code>libsamplerate0-dev</code>、<code>libasound2-dev</code>、<code>alsa-utils</code>。</td>
+            <td>依赖已安装。首次构建缺 <code>samplerate.h</code>，补齐后通过。</td>
+          </tr>
+          <tr>
+            <td>编译 SDK</td>
+            <td><code>colcon build --packages-select serial wheeltec_mic_msg wheeltec_mic_ros2</code></td>
+            <td>3 个包编译完成，用时约 39.2 秒。</td>
+          </tr>
+          <tr>
+            <td>验证 ROS 包</td>
+            <td>source 工作区后执行 <code>ros2 pkg list</code>。</td>
+            <td>可见 <code>serial</code>、<code>wheeltec_mic_msg</code>、<code>wheeltec_mic_ros2</code>。</td>
+          </tr>
+          <tr>
+            <td>早期录音检查</td>
+            <td>在默认 WSL 内核中执行 <code>arecord -l</code>。</td>
+            <td>曾返回 <code>no soundcards found</code>；后续已通过自定义 WSL 内核解决。</td>
+          </tr>
+          <tr>
+            <td>检查 Windows 侧输入</td>
+            <td>此前用 ffmpeg DirectShow 枚举音频设备。</td>
+            <td>只看到 Surface 麦克风阵列，未看到 M260C 作为录音输入。</td>
+          </tr>
+          <tr>
+            <td>检查桥接工具</td>
+            <td>此前检查 <code>usbipd</code>。</td>
+            <td>Windows 侧未识别 <code>usbipd</code> 命令；随后 WSL/Windows 互操作还出现 vsock 绑定错误。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>当前结果</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>已完成</h3>
+          <p>离线不含小车 SDK 已在 WSL 工作区编译成功；自定义声音内核下，M260C 录音和串口节点也已验证通过。</p>
+        </article>
+        <article class="info-box">
+          <h3>仍待处理</h3>
+          <p>离线识别服务已经能启动、录音并返回响应。本次探测未刻意说命令词，结果为低置信度失败；后续应按 <a href="m260c_record_recognize.html">录音识别</a> 页面做人工发声验证。</p>
+        </article>
+        <article class="info-box">
+          <h3>录音目录</h3>
+          <p>第一段 M260C 录音已保存为 <code>m260c_offline_dev/recordings/m260c_wsl_2026-06-22.wav</code>，格式为 16kHz、16-bit、单声道 PCM。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>早期 USB 桥接诊断</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>检查项</th>
+            <th>结果</th>
+            <th>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>usbipd attach</td>
+            <td>早期曾按当时枚举出的 busid 执行 <code>usbipd attach --wsl</code>，随后 WSL 内核日志出现 USB 设备接入。</td>
+            <td>桥接动作至少已经到达 WSL，不是完全没有 attach。</td>
+          </tr>
+          <tr>
+            <td>内核日志</td>
+            <td><code>dmesg</code> 显示 <code>idVendor=0d8c</code>、<code>idProduct=0012</code>、<code>C-Media Electronics Inc. USB Audio Device</code>。</td>
+            <td>当前 busid 对应的是一个 USB Audio 设备；它可能是 M260C 的音频端点，也可能是另一个 USB 声卡/扬声器端点。</td>
+          </tr>
+          <tr>
+            <td>ALSA 节点</td>
+            <td><code>/dev/snd</code> 不存在，<code>arecord -l</code> 曾返回 <code>no soundcards found</code>。</td>
+            <td>默认 WSL 内核阶段没有可用的 Linux 声卡设备。</td>
+          </tr>
+          <tr>
+            <td>WSL 内核配置</td>
+            <td><code>/proc/config.gz</code> 显示 <code># CONFIG_SOUND is not set</code>。</td>
+            <td>当前 WSL 内核没有启用 Linux 声音子系统。</td>
+          </tr>
+          <tr>
+            <td>USB Audio 模块</td>
+            <td><code>modprobe snd-usb-audio</code> 返回模块不存在。</td>
+            <td>不是少执行一条加载命令，而是当前内核没有可加载的 USB Audio 驱动。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>这段是历史诊断：当时设备已经进入 WSL，但默认 WSL 内核不支持 ALSA/USB Audio，所以不会生成声卡节点。后续通过自定义 WSL 内核启用声音子系统后，录音链路已可用。</p>
+    </section>
+
+    <section class="card">
+      <h2>声音内核后的继续结果</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>检查项</th>
+            <th>结果</th>
+            <th>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>WSL 内核</td>
+            <td><code>5.15.153.1-microsoft-standard-WSL2+</code>，已启用 <code>CONFIG_SOUND</code>、<code>CONFIG_SND</code>、<code>CONFIG_SND_USB_AUDIO</code>。</td>
+            <td>内核已具备 USB Audio 录音能力。</td>
+          </tr>
+          <tr>
+            <td>USB 设备</td>
+            <td>一次完整验证中，<code>2207:0001 XFM-DP-V0.0.18</code> 与 <code>1a86:55d4 USB Single Serial</code> 均已 attach。</td>
+            <td>M260C 麦克风端和 CH9102 串口端都能进入 WSL；当前录音识别主线只要求音频端点。</td>
+          </tr>
+          <tr>
+            <td>录音设备</td>
+            <td><code>card 0: XFMDPV0018 [XFM-DP-V0.0.18]</code>，采集节点 <code>/dev/snd/pcmC0D0c</code>。</td>
+            <td>可用 ALSA 设备名为 <code>hw:CARD=XFMDPV0018,DEV=0</code> 或 <code>hw:0,0</code>。</td>
+          </tr>
+          <tr>
+            <td>串口设备</td>
+            <td><code>/dev/ttyACM0</code>。</td>
+            <td>未创建 <code>/dev/wheeltec_mic</code> 别名时，可以临时把 SDK 串口参数设为 <code>/dev/ttyACM0</code>。</td>
+          </tr>
+          <tr>
+            <td>录音文件</td>
+            <td><code>m260c_offline_dev/recordings/m260c_wsl_2026-06-22.wav</code>。</td>
+            <td>已成功保存 5 秒 WAV，<code>16 kHz</code>、<code>16-bit</code>、单声道 PCM。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>注意：Codex 的普通沙箱命令会覆盖 <code>/dev</code>，因此设备检查和录音命令必须用真实设备权限执行。普通沙箱里看不到 <code>/dev/snd</code> 不代表 WSL 本身没有声卡。</p>
+    </section>
+
+    <section class="card">
+      <h2>SDK 修正与节点验证</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>项目</th>
+            <th>处理</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>离线资源路径</td>
+            <td>将 <code>include/user_interface.h</code> 中的厂家硬编码路径从 <code>/home/wheeltec/...</code> 改为当前工作区路径。</td>
+            <td><code>voice_control</code> 不再因为找不到 <code>call.bnf</code> 退出。</td>
+          </tr>
+          <tr>
+            <td>厂家动态库</td>
+            <td>在 <code>CMakeLists.txt</code> 中安装 <code>lib/x64</code>，为节点设置 <code>$ORIGIN/x64</code> 运行时路径，并强制保留 <code>libmsc.so</code> 直接依赖。</td>
+            <td>不需要手动设置 <code>LD_LIBRARY_PATH</code> 即可加载 <code>liboffline_record_lib.so</code> 和 <code>libmsc.so</code>。</td>
+          </tr>
+          <tr>
+            <td>串口节点</td>
+            <td><code>ros2 run wheeltec_mic_ros2 wheeltec_mic --ros-args -p usart_port_name:=/dev/ttyACM0 -p serial_baud_rate:=115200</code></td>
+            <td>节点显示 <code>Serial port initialized successfully</code> 和“成功打开麦克风设备”。</td>
+          </tr>
+          <tr>
+            <td>离线识别节点</td>
+            <td><code>ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2</code></td>
+            <td>节点显示 <code>Initialization Offline resource parameter success</code>；服务调用可进入录音和返回响应。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>本次受控探测调用 <code>/get_offline_result_srv</code>，返回 <code>fail</code> 和低置信度。原因是测试窗口内没有明确说出语法内命令词；它不再表现为资源初始化失败。</p>
+    </section>
+
+    <section class="card">
+      <h2>版本控制处理</h2>
+      <p>当前根目录 <code>.gitignore</code> 继续忽略 <code>res</code> 中的大文件和旁支资料，只放行必要文本抽取；同时忽略 <code>m260c_offline_dev</code> 中的 <code>build</code>、<code>install</code>、日志、讯飞运行缓存和临时音频。<code>m260c_offline_dev/src</code> 与 <code>m260c_offline_dev/recordings</code> 不再整体屏蔽，SDK 补丁、辅助程序和回归录音可以被 Git 跟踪。</p>
+    </section>
+
+    <section class="card">
+      <h2>SDK 关键配置</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>项目</th>
+            <th>当前默认值</th>
+            <th>开发含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>use_mode</code></td>
+            <td><code>NEW_M2</code></td>
+            <td>M260C 新版 M2 路线优先按这个模式验证。</td>
+          </tr>
+          <tr>
+            <td>真实串口</td>
+            <td><code>/dev/wheeltec_mic</code></td>
+            <td>用于模块控制和事件交互，需要 udev 规则或手动确认实际 <code>/dev/tty*</code>。</td>
+          </tr>
+          <tr>
+            <td>虚拟串口</td>
+            <td><code>/dev/wheeltec_mic_virtual</code></td>
+            <td>新版 M2 默认启用虚拟串口初始化。</td>
+          </tr>
+          <tr>
+            <td>波特率</td>
+            <td><code>115200</code></td>
+            <td>串口通信默认参数。</td>
+          </tr>
+          <tr>
+            <td>录音设备</td>
+            <td>当前实测可用 <code>hw:0,0</code> 或 <code>hw:CARD=XFMDPV0018,DEV=0</code>。</td>
+            <td>厂家 <code>NEW_M2</code> 默认值是 <code>L6Microphone</code>，当前 WSL 环境应覆盖为实测设备名。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>可选路线</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>路线</th>
+            <th>怎么做</th>
+            <th>适用判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>WSL 直接录音</td>
+            <td>保持自定义 WSL 内核和 usbipd attach，使用 <code>arecord</code> 与 SDK 服务采集。</td>
+            <td>当前推荐路线，已经验证可录制 WAV 并调用离线识别服务。</td>
+          </tr>
+          <tr>
+            <td>迁移到物理 Linux/开发机</td>
+            <td>在目标开发机上直连 M260C，验证 <code>arecord -l</code>、<code>/dev/snd</code>、<code>/dev/ttyUSB*</code> 或 <code>/dev/ttyACM*</code>。</td>
+            <td>最接近最终部署环境，适合做真实语音质量和稳定性验收。</td>
+          </tr>
+          <tr>
+            <td>自定义 WSL 内核</td>
+            <td>编译并配置启用 <code>CONFIG_SOUND</code>、<code>CONFIG_SND</code>、<code>CONFIG_SND_USB_AUDIO</code> 的 WSL2 内核，然后在 <code>.wslconfig</code> 指向该内核。</td>
+            <td>当前已经采用；后续需要保持 <code>.wslconfig</code> 指向该内核。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>若继续桥接</h2>
+      <ol class="compact-list">
+        <li>先执行 <code>usbipd list</code>，确认当前音频端点的 busid；本机最近一次为 <code>3-1</code>，但换 USB 口后会变化。</li>
+        <li>需要重置时，在 Windows PowerShell 执行 <code>usbipd detach --busid BUSID</code>，再执行 <code>usbipd attach --wsl --busid BUSID</code>。</li>
+        <li>若需要在 WSL 中验证串口，可以继续 attach CH9102 对应的 busid；串口不依赖 <code>/dev/snd</code>。</li>
+        <li>当前已换成支持声音子系统的 WSL 内核；若失效，先检查 <code>uname -a</code> 和 <code>/proc/config.gz</code>。</li>
+        <li>若串口已出现，运行 <code>sudo bash m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/scripts/ch9102_udev.sh</code>，再重新插拔或重新 attach。</li>
+      </ol>
+      <p>M260C 可能同时暴露音频和串口功能。如果 Windows/WSL 只能看到其中一部分，需要分别确认 USB 复合设备、音频端点和 CH9102 串口端点是否都被转交给了正确系统。</p>
+    </section>
+
+    <section class="card">
+      <h2>当前可用的首轮命令</h2>
+      <ol class="compact-list">
+        <li><code>cd ~/ros/m260c_offline_dev</code></li>
+        <li><code>source /opt/ros/humble/setup.bash</code></li>
+        <li><code>source install/setup.bash</code></li>
+        <li><code>arecord -l</code></li>
+        <li><code>arecord -D hw:0,0 -d 5 -c 1 -r 16000 -f S16_LE -t wav recordings/m260c_test.wav</code></li>
+        <li><code>ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2</code></li>
+        <li><code>ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"</code></li>
+      </ol>
+      <p>如果 <code>arecord -l</code> 显示的声卡名变化，先按实际名称改录音命令和 <code>record_device_name</code>，再启动 ROS2 节点。</p>
+    </section>
+
+    <section class="card">
+      <h2>开发建议</h2>
+      <p>当前可以继续做“不依赖小车版”的软件开发：定义识别文本到命令对象的映射、白名单、安全状态机、日志格式和接口层。语音质量和识别质量应从固定命令词、固定距离和固定噪声条件开始记录。</p>
+    </section>
+  </main>
+</body>
+</html>

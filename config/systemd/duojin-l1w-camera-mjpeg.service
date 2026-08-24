@@ -1,0 +1,16 @@
+[Unit]
+Description=DuoJin L1W RK3588 camera MJPEG preview
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=firefly
+ExecStart=/usr/bin/python3 /opt/duojin-l1w/l1w_camera_mjpeg_gateway.py --listen 0.0.0.0 --port 46021 --rtsp-url rtsp://127.0.0.1:8554/test --rtsp-transport tcp --fps 30 --jpeg-quality 55
+Restart=always
+RestartSec=1
+TimeoutStopSec=4
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

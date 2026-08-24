@@ -2,6 +2,7 @@
 // Copyright (c) 2025 Berk Bavas; SVG artwork copyright (c) 2021 Marek M. Cel.
 // MIT license: see ../../../THIRD_PARTY_NOTICES.md.
 import QtQuick
+import QtQml
 
 Item {
     id: root
@@ -25,7 +26,7 @@ Item {
         anchors.fill: parent
         anchors.margins: parent.width * 0.055
         radius: width / 2
-        color: root.theme && root.theme.dark ? "#15161A" : "#22242A"
+        color: root.theme ? root.theme.cameraBackground : "#22242A"
         visible: !root.active
     }
 
@@ -75,7 +76,7 @@ Item {
         anchors.centerIn: parent
         visible: !root.active
         text: "—"
-        color: "#B8FFFFFF"
+        color: root.theme ? root.theme.secondaryText : "#B8FFFFFF"
         font.family: root.theme ? root.theme.fontFamily : "sans-serif"
         font.pixelSize: Math.max(12, root.width * 0.16)
         font.weight: Font.DemiBold
@@ -83,8 +84,7 @@ Item {
 
     component InstrumentImage: Image {
         fillMode: Image.PreserveAspectFit
-        sourceSize.width: Math.max(64, width * 2)
-        sourceSize.height: Math.max(64, height * 2)
+        sourceSize: Qt.size(Math.max(64, width * 2), Math.max(64, height * 2))
         smooth: true
         antialiasing: true
         mipmap: true

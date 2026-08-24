@@ -33,9 +33,13 @@ core.*
 # Environment
 .env
 .env.*
+/config/l1w-remote-gateway.env
 
 # Temporary files
 *.swp
 *.swo
 *~
 .DS_Store
+# Reverse-engineered application binaries may contain embedded vendor credentials.
+/artifacts/dog_controller_reverse/dog-controller.apk
+/artifacts/dog_controller_reverse/extracted/

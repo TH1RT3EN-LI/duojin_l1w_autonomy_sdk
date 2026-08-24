@@ -1,0 +1,153 @@
+# M260C Voice Agent Unit Test Inventory (2026-08-01)
+
+## 摘要
+
+本文记录 2026-08-01 起控制面和语音助手单元测试的覆盖范围。它是测试清单和过程记录，最新测试数量应以当前命令输出为准。
+
+Command:
+
+```bash
+PYTHONPATH=voice_agent_ws/src/m260c_voice_agent python3 -m unittest discover -s voice_agent_ws/src/m260c_voice_agent/tests -v
+```
+
+Current inventory count:
+
+```text
+115 test methods
+```
+
+Latest known full-suite result:
+
+```text
+Ran 115 tests in 1.679s
+OK
+```
+
+## Test Names
+
+1. `test_acceptance.AcceptanceReportTest.test_render_markdown_lists_steps_and_artifacts`
+2. `test_action_adapters.ActionAdaptersTest.test_default_adapter_is_mock`
+3. `test_action_adapters.ActionAdaptersTest.test_jsonl_handoff_adapter_writes_confirmed_intent`
+4. `test_action_adapters.ActionAdaptersTest.test_jsonl_handoff_factory_resolves_relative_workspace_path`
+5. `test_action_adapters.ActionAdaptersTest.test_unknown_adapter_type_is_rejected`
+6. `test_action_bridge.ActionBridgeTest.test_command_bridge_consumes_event_and_writes_real_result`
+7. `test_action_bridge.ActionBridgeTest.test_command_bridge_records_failed_missing_action`
+8. `test_action_bridge.ActionBridgeTest.test_command_bridge_requires_execution_evidence_by_default`
+9. `test_action_bridge.ActionBridgeTest.test_load_command_bridge_config_rejects_shell_string`
+10. `test_action_bridge.ActionBridgeTest.test_parse_execution_evidence_uses_last_json_stdout_line`
+11. `test_action_fsm.ActionFsmTest.test_denial_does_not_execute_pending_action`
+12. `test_action_fsm.ActionFsmTest.test_extract_action_intent_from_json_text`
+13. `test_action_fsm.ActionFsmTest.test_motion_requires_confirmation`
+14. `test_action_fsm.ActionFsmTest.test_stop_executes_without_confirmation`
+15. `test_action_fsm.ActionFsmTest.test_timeout_clears_pending_action`
+16. `test_action_fsm.ActionFsmTest.test_unknown_action_is_rejected`
+17. `test_action_handoff.ActionHandoffTest.test_append_result_writes_simulated_ack`
+18. `test_action_handoff.ActionHandoffTest.test_cursor_read_write`
+19. `test_action_handoff.ActionHandoffTest.test_invalid_json_is_reported`
+20. `test_action_handoff.ActionHandoffTest.test_read_handoff_events_after_cursor_with_limit`
+21. `test_config.ConfigTest.test_deep_merge_preserves_nested_defaults`
+22. `test_config.ConfigTest.test_load_config_set_applies_actions_overlay`
+23. `test_control_api_contract_acceptance.ControlApiContractAcceptanceTest.test_contract_acceptance_report_ok_and_writable`
+24. `test_control_api_contract_acceptance.ControlApiContractAcceptanceTest.test_version_mismatch_fails_metadata_step`
+25. `test_control_client_acceptance.ControlClientAcceptanceTest.test_render_markdown_and_write_report`
+26. `test_control_service_acceptance.ControlServiceAcceptanceTest.test_backend_acceptance_report_is_ok_and_writable`
+27. `test_credentials.CredentialsTest.test_env_overrides_file`
+28. `test_credentials.CredentialsTest.test_file_fallback`
+29. `test_credentials.CredentialsTest.test_missing_key_has_clear_error`
+30. `test_dialogue_http_acceptance.DialogueHttpAcceptanceTest.test_missing_non_dry_run_dialogue_start`
+31. `test_dialogue_http_acceptance.DialogueHttpAcceptanceTest.test_non_dry_run_dialogue_with_ok_session`
+32. `test_dialogue_http_acceptance.DialogueHttpAcceptanceTest.test_session_below_min_turns_fails`
+33. `test_doctor.DoctorTest.test_actions_allow_only_stop_direct`
+34. `test_doctor.DoctorTest.test_audio_config_rejects_short_turn_gate`
+35. `test_doctor.DoctorTest.test_configured_card_name_matches_alsa_listing`
+36. `test_doctor.DoctorTest.test_model_config_requires_manual_turn_detection`
+37. `test_doctor.DoctorTest.test_summarize_counts_statuses`
+38. `test_doctor.DoctorTest.test_vision_config_allows_disabled_but_rejects_bad_enabled_source`
+39. `test_goal_audit.GoalAuditTest.test_build_report_marks_goal_incomplete_when_required_gates_missing_or_failed`
+40. `test_goal_audit.GoalAuditTest.test_incomplete_guide_playback_gate_is_counted_and_rendered`
+41. `test_goal_audit.GoalAuditTest.test_latest_report_path_uses_lexicographic_latest_stamp`
+42. `test_goal_audit.GoalAuditTest.test_online_image_report_satisfies_qwen_image_gate`
+43. `test_goal_audit.GoalAuditTest.test_stimulus_hardware_failure_is_warn_not_hardware_fail`
+44. `test_guide_playback_acceptance.GuidePlaybackAcceptanceTest.test_missing_required_scene_marks_report_incomplete`
+45. `test_guide_playback_acceptance.GuidePlaybackAcceptanceTest.test_nonzero_finish_marks_fail_and_report_writes`
+46. `test_guide_playback_acceptance.GuidePlaybackAcceptanceTest.test_required_scene_ok_from_non_dry_run_start_and_finish`
+47. `test_handoff_acceptance.HandoffAcceptanceTest.test_build_report_exercises_direct_confirmed_and_ack_flow`
+48. `test_hardware_acceptance.HardwareAcceptanceTest.test_analyze_probe_only_fails_silence_when_speech_is_required`
+49. `test_hardware_acceptance.HardwareAcceptanceTest.test_controlled_human_speech_quality_can_pass_when_probe_verdict_is_ok`
+50. `test_hardware_acceptance.HardwareAcceptanceTest.test_derive_link_status_uses_alsa_and_record_probe_not_passive_silence`
+51. `test_hardware_acceptance.HardwareAcceptanceTest.test_failed_stimulus_probe_is_warn_not_hardware_fail`
+52. `test_hardware_acceptance.HardwareAcceptanceTest.test_render_markdown_includes_diagnostics_and_probe_quality`
+53. `test_hardware_acceptance.HardwareAcceptanceTest.test_render_markdown_lists_status_and_artifacts`
+54. `test_hardware_acceptance.HardwareAcceptanceTest.test_stimulus_probe_is_diagnostic_not_full_speech_completion`
+55. `test_image_capture.ImageCaptureTest.test_command_capture_creates_snapshot`
+56. `test_image_capture.ImageCaptureTest.test_disabled_capture_logs_requested_not_configured`
+57. `test_image_capture.ImageCaptureTest.test_snapshot_from_config_resolves_relative_path`
+58. `test_image_capture.ImageCaptureTest.test_static_file_capture_copies_snapshot`
+59. `test_image_capture.ImageCaptureTest.test_visual_request_terms`
+60. `test_live_acceptance.LiveAcceptanceTest.test_render_markdown_lists_bounded_live_context`
+61. `test_live_acceptance.LiveAcceptanceTest.test_session_path_from_runner_output`
+62. `test_online_acceptance.OnlineAcceptanceTest.test_render_markdown_lists_status_and_steps`
+63. `test_online_acceptance.OnlineAcceptanceTest.test_session_path_from_runner_output`
+64. `test_qwen_image_acceptance.QwenImageAcceptanceTest.test_build_report_warns_for_offline_only_but_validates_event_contract`
+65. `test_qwen_realtime.QwenRealtimeTest.test_append_image_rejects_non_jpeg_payload`
+66. `test_qwen_realtime.QwenRealtimeTest.test_append_image_rejects_oversized_base64_payload`
+67. `test_qwen_realtime.QwenRealtimeTest.test_config_reads_max_reconnect_attempts`
+68. `test_qwen_realtime.QwenRealtimeTest.test_manual_session_update_disables_server_turn_detection`
+69. `test_qwen_realtime.QwenRealtimeTest.test_receive_response_separates_spoken_and_structured_text`
+70. `test_qwen_realtime.QwenRealtimeTest.test_receive_response_waits_for_output_item_tail`
+71. `test_qwen_realtime.QwenRealtimeTest.test_reconnect_reports_last_error_after_exhaustion`
+72. `test_qwen_realtime.QwenRealtimeTest.test_reconnect_retries_until_success`
+73. `test_qwen_realtime.QwenRealtimeTest.test_send_audio_turn_can_append_image_before_commit`
+74. `test_retrieval.RetrievalTest.test_build_and_search_index`
+75. `test_robot_bridge_acceptance.RobotBridgeAcceptanceTest.test_dry_run_execution_evidence_is_rejected`
+76. `test_robot_bridge_acceptance.RobotBridgeAcceptanceTest.test_missing_result_fails_required_action`
+77. `test_robot_bridge_acceptance.RobotBridgeAcceptanceTest.test_real_bridge_result_proves_required_action`
+78. `test_robot_bridge_acceptance.RobotBridgeAcceptanceTest.test_simulated_ack_is_rejected`
+79. `test_robot_bridge_acceptance.RobotBridgeAcceptanceTest.test_zero_return_without_execution_evidence_is_rejected`
+80. `test_runner_action_flow.RunnerActionFlowTest.test_assistant_json_intent_then_user_transcript_confirmation_executes`
+81. `test_runner_action_flow.RunnerActionFlowTest.test_non_action_conversation_returns_no_decision`
+82. `test_runner_action_flow.RunnerActionFlowTest.test_playback_guard_blocks_audio_when_no_clean_spoken_transcript_exists`
+83. `test_runner_action_flow.RunnerActionFlowTest.test_playback_guard_blocks_markdown_spoken_text`
+84. `test_runner_action_flow.RunnerActionFlowTest.test_playback_guard_blocks_spoken_markup`
+85. `test_runner_action_flow.RunnerActionFlowTest.test_qwen_trace_helpers_build_session_evidence_fields`
+86. `test_runner_action_flow.RunnerActionFlowTest.test_structured_text_is_used_for_action_and_spoken_text_stays_clean`
+87. `test_runner_action_flow.RunnerActionFlowTest.test_user_transcript_cancellation_clears_pending_action`
+88. `test_runner_action_flow.RunnerActionFlowTest.test_user_transcript_rule_fallback_handles_direct_stop`
+89. `test_session_analysis.SessionAnalysisTest.test_analyze_live_qwen_candidate`
+90. `test_session_analysis.SessionAnalysisTest.test_latest_session_path`
+91. `test_session_analysis.SessionAnalysisTest.test_parse_errors_fail_report`
+92. `test_session_analysis.SessionAnalysisTest.test_require_qwen_fails_without_qwen_events`
+93. `test_session_state.ConversationStateTest.test_empty_summary_is_explicit`
+94. `test_session_state.ConversationStateTest.test_summary_compacts_long_text`
+95. `test_session_state.ConversationStateTest.test_summary_includes_action_decision`
+96. `test_session_state.ConversationStateTest.test_summary_keeps_recent_turns_only`
+97. `test_vad.VadTest.test_flush_returns_open_turn`
+98. `test_vad.VadTest.test_silence_ends_turn_with_pre_roll`
+99. `test_vad.VadTest.test_start_requires_consecutive_speech_frames`
+100. `test_vision_acceptance.VisionAcceptanceTest.test_build_report_records_disabled_and_static_contracts`
+101. `test_voice_control_client.VoiceControlClientTest.test_missing_scene_id_is_local_error`
+102. `test_voice_control_client.VoiceControlClientTest.test_play_command_sends_android_http_shape`
+103. `test_voice_control_client.VoiceControlClientTest.test_status_bar_renders_connection_and_state`
+104. `test_voice_control_client.VoiceControlClientTest.test_toggle_dialogue_command_sends_bounded_options`
+105. `test_voice_control_service.VoiceControlServiceTest.test_dry_run_backend_enforces_audio_mode_conflicts`
+106. `test_voice_control_service.VoiceControlServiceTest.test_missing_scene_and_invalid_dialogue_options_are_structured_errors`
+107. `test_voice_control_service.VoiceControlServiceTest.test_non_dry_run_dialogue_uses_log_files_for_process_output`
+108. `test_voice_control_service.VoiceControlServiceTest.test_response_wrapper_includes_request_id`
+109. `test_voice_control_service.VoiceControlServiceTest.test_scene_registry_marks_audio_readiness`
+110. `test_voice_control_service.VoiceControlServiceTest.test_scene_registry_falls_back_to_legacy_config_path`
+111. `test_voice_control_service.VoiceControlServiceTest.test_scene_registry_prefers_site_content_default`
+112. `test_voice_control_service.VoiceControlServiceTest.test_status_exposes_android_action_hints`
+113. `test_voice_control_service.VoiceControlServiceTest.test_toggle_dialogue_and_stop_all`
+114. `test_voice_control_service.VoiceControlServiceTest.test_unknown_scene_does_not_change_state`
+115. `test_voice_control_web.VoiceControlWebTest.test_web_static_assets_and_control_api_share_one_port`
+
+## Coverage Summary
+
+- Android HTTP control surface: API contract, status shape, scene buttons, dialogue toggle, stop-all, conflict handling, CORS/request envelope, stable error codes.
+- 7447 Web remote: static assets and control API share one HTTP port.
+- CLI simulator: command payloads, status bar rendering, local validation, embedded dry-run acceptance.
+- Real-function acceptance logic: guide playback evidence, dialogue HTTP evidence, hardware acceptance semantics, goal audit gates.
+- Qwen/live dialogue internals: realtime response parsing, spoken-vs-structured text separation, image append validation, reconnect behavior, session analysis.
+- Audio/VAD: frame segmentation, pre-roll, silence closeout, short/low-energy speech gating.
+- Action safety: FSM confirmation, direct stop, handoff logs, bridge evidence validation, adapter config validation.
+- Vision/retrieval/config/credentials: static/command image capture, knowledge index, config overlays, credential fallback and errors.

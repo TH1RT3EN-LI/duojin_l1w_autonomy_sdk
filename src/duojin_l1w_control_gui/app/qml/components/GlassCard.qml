@@ -3,24 +3,14 @@ import QtQuick
 Rectangle {
     id: root
 
-    property var theme
-    property int padding: 20
+    required property var theme
+    property int padding: theme.spacingL
     default property alias contentData: content.data
 
-    radius: 18
+    radius: theme.radiusCard
     color: theme.card
     border.color: theme.border
     border.width: 1
-
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 1
-        radius: root.radius - 1
-        color: "transparent"
-        border.color: theme.highlight
-        border.width: 1
-        opacity: 0.55
-    }
 
     Item {
         id: content
@@ -28,4 +18,3 @@ Rectangle {
         anchors.margins: root.padding
     }
 }
-

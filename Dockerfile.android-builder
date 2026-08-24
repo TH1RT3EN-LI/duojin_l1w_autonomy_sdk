@@ -1,0 +1,100 @@
+ARG QT_ANDROID_IMAGE=stateoftheartio/qt6:6.8-android-aqt
+FROM ${QT_ANDROID_IMAGE}
+
+USER root
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG QT_SOURCE_MIRROR=http://mirrors.tuna.tsinghua.edu.cn/qt
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        build-essential \
+        curl \
+        libgl-dev \
+        libxkbcommon-x11-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# The upstream base image intentionally contains only the base Qt Android
+# modules. Build the exact matching modules required by the RTSP preview.
+RUN set -eux; \
+    curl -fsSL \
+        "${QT_SOURCE_MIRROR}/archive/qt/6.8/6.8.0/submodules/qtshadertools-everywhere-src-6.8.0.tar.xz" \
+        -o /tmp/qtshadertools.tar.xz; \
+    curl -fsSL \
+        "${QT_SOURCE_MIRROR}/archive/qt/6.8/6.8.0/submodules/qtmultimedia-everywhere-src-6.8.0.tar.xz" \
+        -o /tmp/qtmultimedia.tar.xz; \
+    echo "44692dc93482374bf3b39e96c881fa08275f0bf82958b68a7e3c796b76d4c4cb  /tmp/qtshadertools.tar.xz" | sha256sum -c -; \
+    echo "28766aa562fa7aa7dfa8420defd6ece90a891a0496b8d8a4c51958182d73cfcd  /tmp/qtmultimedia.tar.xz" | sha256sum -c -; \
+    mkdir -p /tmp/qtshadertools-src /tmp/qtmultimedia-src; \
+    tar -C /tmp/qtshadertools-src --strip-components=1 -xf /tmp/qtshadertools.tar.xz; \
+    tar -C /tmp/qtmultimedia-src --strip-components=1 -xf /tmp/qtmultimedia.tar.xz; \
+    /opt/Qt/6.8.0/gcc_64/bin/qt-cmake /tmp/qtshadertools-src \
+        -B /tmp/qts-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/Qt/6.8.0/gcc_64; \
+    cmake --build /tmp/qts-host --parallel; \
+    cmake --install /tmp/qts-host; \
+    qt-cmake /tmp/qtshadertools-src \
+        -B /tmp/qts-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${QT_ANDROID}"; \
+    cmake --build /tmp/qts-android --parallel; \
+    cmake --install /tmp/qts-android; \
+    qt-cmake /tmp/qtmultimedia-src \
+        -B /tmp/qtmultimedia-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="${QT_ANDROID}" \
+        -DFEATURE_ffmpeg=OFF -DFEATURE_gstreamer=OFF; \
+    cmake --build /tmp/qtmultimedia-build --parallel; \
+    cmake --install /tmp/qtmultimedia-build; \
+    rm -rf /tmp/qts-host /tmp/qts-android /tmp/qtmultimedia-build \
+        /tmp/qtshadertools-src /tmp/qtmultimedia-src \
+        /tmp/qtshadertools.tar.xz /tmp/qtmultimedia.tar.xz
+
+# Dog Controller uses IJK/FFmpeg for the robot's low-latency RTSP/H.264 stream.
+# Build the same protocol/codec core as auditable static libraries for the Qt item.
+RUN set -eux; \
+    git init /tmp/ffmpeg-src; \
+    cd /tmp/ffmpeg-src; \
+    git remote add origin https://github.com/FFmpeg/FFmpeg.git; \
+    git fetch --depth 1 origin 3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587; \
+    git checkout --detach FETCH_HEAD; \
+    ndk_root="${ANDROID_NDK_ROOT:-${ANDROID_NDK:-}}"; \
+    test -n "${ndk_root}"; \
+    toolchain="${ndk_root}/toolchains/llvm/prebuilt/linux-x86_64/bin"; \
+    ./configure \
+        --prefix=/opt/ffmpeg-android-arm64 \
+        --target-os=android \
+        --arch=aarch64 \
+        --cpu=armv8-a \
+        --enable-cross-compile \
+        --cc="${toolchain}/aarch64-linux-android30-clang" \
+        --cxx="${toolchain}/aarch64-linux-android30-clang++" \
+        --ar="${toolchain}/llvm-ar" \
+        --ranlib="${toolchain}/llvm-ranlib" \
+        --strip="${toolchain}/llvm-strip" \
+        --enable-static \
+        --disable-shared \
+        --enable-pic \
+        --disable-programs \
+        --disable-doc \
+        --disable-avdevice \
+        --disable-postproc \
+        --disable-encoders \
+        --disable-muxers \
+        --disable-filters \
+        --disable-bsfs \
+        --disable-decoders \
+        --enable-decoder=h264 \
+        --disable-demuxers \
+        --enable-demuxer=rtsp \
+        --disable-protocols \
+        --enable-protocol=tcp \
+        --enable-protocol=udp \
+        --enable-protocol=rtp \
+        --disable-indevs \
+        --disable-outdevs \
+        --disable-symver; \
+    make -j"$(nproc)"; \
+    make install; \
+    rm -rf /tmp/ffmpeg-src
+
+USER user
+WORKDIR /home/user

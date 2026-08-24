@@ -1,0 +1,57 @@
+laser_mapping:
+  ros__parameters:
+    use_sim_time: false
+
+    feature_extract_enable: false
+    point_filter_num: 2
+    max_iteration: 4
+    filter_size_surf: 0.15
+    filter_size_map: 0.15
+    cube_side_length: 1000.0
+
+    common:
+      lid_topic: /front_lidar
+      imu_topic: /front_lidar/imu
+      # Enable only after measuring a clock offset. Online guessing can bend maps.
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+
+    preprocess:
+      lidar_type: 1
+      scan_line: 4
+      blind: 0.5
+      timestamp_unit: 3
+      scan_rate: 10
+
+    mapping:
+      acc_cov: 0.1
+      gyr_cov: 0.1
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      # Long-range returns add little indoor structure and amplify sparse noise.
+      det_range: 60.0
+      extrinsic_est_en: false
+      extrinsic_T: [-0.011, -0.02329, 0.04412]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    publish:
+      path_en: true
+      map_en: false
+      world_points_en: true
+      # Avoid a second full-rate cloud unless a calibration session needs it.
+      body_points_en: false
+
+    pcd2pgm:
+      file_name: map
+      # These are map-frame heights and must be calibrated after installation.
+      thre_z_min: -0.1
+      thre_z_max: 2.0
+      flag_pass_through: 0
+      map_resolution: 0.05
+      # Radius must exceed the 0.15 m map voxel to preserve real neighborhoods.
+      thre_radius: 0.25
+      thres_point_count: 3
+

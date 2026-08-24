@@ -9,8 +9,13 @@
 
 #include "mapping_alg.h"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace robot::slam
 {
+    constexpr std::size_t SAVE_COMPACTION_INTERVAL_POINTS = 500000;
+
     MappingAlg::MappingAlg(const rclcpp::NodeOptions& options)
         : Node("laser_mapping", options)
     {
@@ -88,12 +93,15 @@ namespace robot::slam
         this->get_parameter_or<vector<double>>("mapping.extrinsic_T", extrinT, vector<double>());
         this->get_parameter_or<vector<double>>("mapping.extrinsic_R", extrinR, vector<double>());
 
-#ifdef ROOT_DIR
-        data_path_ = std::string(ROOT_DIR) + "/map";
-#else
-        RCLCPP_INFO(this->get_logger(), "There is no macro definition of ROOT_DIR");
-        data_path_ = "/home/user_name/.jszr/map";
-#endif
+        const char *home_directory = std::getenv("HOME");
+        if (!home_directory || std::string(home_directory).empty())
+        {
+            RCLCPP_ERROR(
+                this->get_logger(),
+                "HOME is not set; refusing to use an implicit map directory");
+            return;
+        }
+        data_path_ = std::string(home_directory) + "/.jszr/map";
         if (!checkDirExist(data_path_))
         {
             RCLCPP_INFO(this->get_logger(), "Create map directory failed!!!!!!.");
@@ -211,6 +219,10 @@ namespace robot::slam
         flg_first_scan      = true;
         scan_num            = 0;
         lidar_mean_scantime = 0.0;
+        pcl_wait_pub->clear();
+        pcl_wait_save->clear();
+        points_since_save_compaction_ = 0;
+        path.poses.clear();
         memset(point_selected_surf, true, sizeof(point_selected_surf));
 
         p_imu->reset();
@@ -494,6 +506,9 @@ namespace robot::slam
             pointsBody2World(&laserCloudFullRes->points[i], &laserCloudWorld->points[i]);
         }
         *pcl_wait_pub += *laserCloudWorld;
+        points_since_save_compaction_ += laserCloudWorld->size();
+        if (points_since_save_compaction_ >= SAVE_COMPACTION_INTERVAL_POINTS)
+            compactSavedCloud();
         if (pub_world_points_flag_)
         {
             sensor_msgs::msg::PointCloud2 laserCloudmsg;
@@ -502,6 +517,22 @@ namespace robot::slam
             laserCloudmsg.header.frame_id = "map";
             pubLaserCloudFull->publish(laserCloudmsg);
         }
+    }
+
+    void MappingAlg::compactSavedCloud()
+    {
+        if (pcl_wait_pub->empty())
+            return;
+
+        pcl::VoxelGrid<PointType> save_filter;
+        const float leaf_size = static_cast<float>(std::max(0.01, pcd2pgm_options_.map_resolution));
+        save_filter.setLeafSize(leaf_size, leaf_size, leaf_size);
+        save_filter.setInputCloud(pcl_wait_pub);
+        pcl_wait_save->clear();
+        save_filter.filter(*pcl_wait_save);
+        pcl_wait_pub.swap(pcl_wait_save);
+        pcl_wait_save->clear();
+        points_since_save_compaction_ = 0;
     }
 
     void MappingAlg::pubBodyPoints(rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pubLaserCloudFull_body)
@@ -816,6 +847,7 @@ namespace robot::slam
     {
         if (pcl_wait_pub->size() > 0)
         {
+            compactSavedCloud();
             string         file_name = data_path_ + string("/map.pcd");
             pcl::PCDWriter pcd_writer;
             cout << "current scan saved to /data/" << file_name << endl;

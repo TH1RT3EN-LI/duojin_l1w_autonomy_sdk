@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 质量验证</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 质量验证</h1>
+    <p>用于迁移到开发机/小车主控后的验收。重点是供电、音频质量、识别质量、声源角度和长期稳定性。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html" aria-current="page">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>最小测试矩阵</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>样本</th>
+            <th>记录</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>距离</td>
+            <td>0.5m、1m、3m、5m、6m。</td>
+            <td>唤醒成功率、识别正确率、平均响应时间、误唤醒次数。</td>
+          </tr>
+          <tr>
+            <td>角度</td>
+            <td>每 45 度一个点。</td>
+            <td>串口角度、实际角度、小车坐标系换算结果。</td>
+          </tr>
+          <tr>
+            <td>车体状态</td>
+            <td>静止、低速、转向、高速、电机启动瞬间。</td>
+            <td>录音削波、底噪变化、识别置信度下降、USB 是否重枚举。</td>
+          </tr>
+          <tr>
+            <td>扬声器</td>
+            <td>无播报、低音量播报、高音量播报、连续播报。</td>
+            <td>回声消除效果、参考信号是否接入、识别是否被自播报干扰。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>应保存的数据</h2>
+      <ul class="compact-list">
+        <li>UAC 降噪音频：16kHz、16bit、mono。</li>
+        <li>必要时保存 8 通道原始音频，用于检查 6 麦输入和 2 路扬声器参考。</li>
+        <li>串口事件日志：时间戳、<code>beam</code>、<code>angle</code>、<code>confidence</code>。</li>
+        <li>识别日志：识别文本、命令意图、置信度、动作执行结果。</li>
+        <li>系统日志：USB 断连、串口超时、音频设备占用、节点重启、API 错误。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>常见风险</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>风险</th>
+            <th>处理</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>把桌面测试结果直接当成装车结果</td>
+            <td>装车结构会改变遮挡、反射、风噪和电机噪声，必须重新测试。</td>
+          </tr>
+          <tr>
+            <td>把声源角度当持续定位</td>
+            <td>资料说明角度由唤醒词触发输出，不能当作实时声呐。</td>
+          </tr>
+          <tr>
+            <td>大模型直接控车</td>
+            <td>大模型只输出候选意图，运动控制必须经过白名单、状态机和安全检查。</td>
+          </tr>
+          <tr>
+            <td>离线资源过期</td>
+            <td><code>11212</code>、<code>10111</code> 通常需要重新申请讯飞离线资源并替换 APPID/资源文件。</td>
+          </tr>
+          <tr>
+            <td>AIUI 发音人服务过期</td>
+            <td><code>11200</code> 通常需要更换免费发音人并检查合成参数。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

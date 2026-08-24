@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 收尾总结</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 收尾总结</h1>
+    <p>汇总本轮从资料整理、WSL 接入、离线识别、样本复跑到实时诊断的工程成果，并记录子代理评估结论和后续风险。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html" aria-current="page">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>总体状态</h2>
+      <p>当前工程已经形成完整闭环：WSL 识别 M260C 音频端点，ROS2 离线 SDK 可启动，实时 service 可录音识别，失败样本能被同源留证，WAV 文件可绕过声卡直接复跑，文档已经把硬件边界、SDK 流程、USB 桥接、识别机制和质量诊断拆成专题页面。</p>
+      <p>这足以进入下一阶段：把命令词识别结果封装成自己的受限控制接口，并在迁移到开发机/小车主控前继续做音频质量回归。</p>
+    </section>
+
+    <section class="card">
+      <h2>工程成果</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>成果</th>
+            <th>位置</th>
+            <th>价值</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>实时识别可交互测试</td>
+            <td><code>voice_control</code></td>
+            <td>数字键 <code>1</code> 到 <code>9</code> 可触发 N 秒识别，低置信度候选也会显示，便于人工调参。</td>
+          </tr>
+          <tr>
+            <td>同源留证</td>
+            <td><code>recordings/realtime_recognition</code></td>
+            <td>每次实时识别保存送入 SDK 的同一份 WAV，并记录结果、置信度、阈值、窗口和设备信息。</td>
+          </tr>
+          <tr>
+            <td>文件直送识别</td>
+            <td><code>offline_file_recognize</code></td>
+            <td>绕过 <code>/dev/snd</code>，直接用 WAV 复跑模型/BNF，区分模型问题和实时采集问题。</td>
+          </tr>
+          <tr>
+            <td>录样本脚本</td>
+            <td><code>scripts/record_bnf_command_samples.sh</code></td>
+            <td>可批量录制本人命令样本，生成 manifest，后续用于成功率、混淆矩阵和回归测试。</td>
+          </tr>
+          <tr>
+            <td>声卡恢复脚本</td>
+            <td><code>scripts/m260c_audio_recover.sh</code></td>
+            <td>清理占用 M260C 声卡的进程，并可通过 usbipd 重新 attach 或 reset 音频端点。</td>
+          </tr>
+          <tr>
+            <td>3072 字节截断修复</td>
+            <td><code>voice_control.cpp</code></td>
+            <td>实时送入 SDK 的 PCM 不再固定截成 <code>3072</code> 字节，避免周期性丢样和同源 WAV 变短。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>评估结论</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>评估项</th>
+            <th>结论</th>
+            <th>需要保留的风险</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>工程评估</td>
+            <td>子代理认为当前成果 coherent，已经形成“WSL 接入、声卡恢复、实时识别、同源留证、WAV 复跑、文档诊断”的闭环。</td>
+            <td>迁移开发机前应减少硬编码路径；<code>m260c_audio_recover.sh</code> 会对匹配进程发送 <code>TERM</code> 和 <code>KILL</code>，使用前应知道它会主动清理进程。</td>
+          </tr>
+          <tr>
+            <td>文档评估</td>
+            <td>子代理确认 11 个既有 HTML 的全局 nav 一致，核心页面覆盖了接口、机制、USB、诊断和样本复跑。</td>
+            <td>已按评估修正文档中 <code>recordings</code> 忽略策略、300ms 初始化缓冲和旧 busid 表述。</td>
+          </tr>
+          <tr>
+            <td>质量判断</td>
+            <td>稳定样本文件复跑成功率高，而旧实时样本复跑仍差，说明主要问题来自实时采集质量、音量和旧截断，而不是模型每轮随机漂移。</td>
+            <td>需要用修复后的 <code>voice_control</code> 重新录 4 到 5 秒实时样本，确认新 manifest 不再呈现 <code>pcm_bytes / chunks = 3072</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>提交范围</h2>
+      <ul class="compact-list">
+        <li>提交文档：新增并更新 HTML 专题页，所有页面使用同一全局 nav。</li>
+        <li>提交代码：<code>voice_control</code> 的键盘触发、同源留证、真实字节数修复，以及 <code>offline_file_recognize</code>。</li>
+        <li>提交脚本：样本录制脚本和 M260C 音频恢复脚本。</li>
+        <li>提交数据：<code>m260c_offline_dev/recordings</code> 下的 WAV/XML/TSV 作为当前识别质量回归证据。</li>
+        <li>继续忽略：<code>build</code>、<code>install</code>、<code>log</code>、<code>logs</code>、<code>msc</code>、讯飞缓存和临时音频。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>后续动作</h2>
+      <ol class="compact-list">
+        <li>用已修复的实时链路重新录制一组 <code>小车前进</code>、<code>小车后退</code>、<code>小车停</code> 样本。</li>
+        <li>比较新样本的 RMS、峰值、实时识别结果和 <code>offline_file_recognize</code> 复跑结果。</li>
+        <li>若仍有低置信度，优先调整麦克风距离、说话时机和 BNF 命令词差异度。</li>
+        <li>开始自己的控制层开发时，只消费 <code>result=ok</code> 的命令，不让低置信度候选直接驱动车辆接口。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

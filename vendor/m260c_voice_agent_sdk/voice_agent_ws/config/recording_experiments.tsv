@@ -1,0 +1,12 @@
+scenario_id	phase	priority	distance_m	angle_deg	speaker_mode	noise_mode	robot_state	voice_style	duration_sec	countdown_sec	repeats	notes
+baseline_0p5m_0deg_silent	baseline	1	0.5	0	silent	quiet	tabletop	normal	3	3	3	Control scenario; compare with 20260702 and 20260708 known-good baselines.
+baseline_1p0m_0deg_silent	baseline	2	1.0	0	silent	quiet	tabletop	normal	3	3	3	Check normal conversational distance without playback.
+angle_0p5m_90deg_silent	angle	2	0.5	90	silent	quiet	tabletop	normal	3	3	2	Side pickup; keep mouth at same height as array.
+angle_0p5m_180deg_silent	angle	3	0.5	180	silent	quiet	tabletop	normal	3	3	2	Rear pickup stress case.
+far_1p5m_0deg_silent	distance	3	1.5	0	silent	quiet	tabletop	normal	4	3	2	Far-field quiet test; expect lower RMS but stable voiced_pct.
+soft_1p0m_0deg_silent	voice	3	1.0	0	silent	quiet	tabletop	soft	4	3	2	Low-volume speaker test; useful for permissive VAD profile.
+noisy_1p0m_0deg_silent	noise	2	1.0	0	silent	room_noise	tabletop	normal	4	3	2	External noise without speaker playback.
+speaker_0p5m_0deg_low	echo	2	0.5	0	low_reply	quiet	tabletop	normal	4	3	2	Speaker enabled at low volume; watch echo-triggered false turns.
+speaker_1p0m_0deg_normal	echo	3	1.0	0	normal_reply	quiet	tabletop	normal	4	3	2	Speaker enabled at normal volume; validate AEC and post-playback drain.
+robot_idle_1p0m_0deg	robot	3	1.0	0	silent	quiet	robot_powered_idle	normal	4	3	2	Robot powered but not moving; captures fan/electrical background if present.
+robot_noisy_1p0m_0deg	robot	4	1.0	0	normal_reply	robot_noise	robot_noisy	normal	4	3	2	Outdoor/robot stress case; run after safe mechanical setup is ready.

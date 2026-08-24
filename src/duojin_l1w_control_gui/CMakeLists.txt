@@ -10,15 +10,35 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 6.2 REQUIRED COMPONENTS
     Core
     Gui
+    Network
     Quick
     QuickControls2
+    Quick3D
     Multimedia
 )
+find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
+find_package(ament_cmake REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(robots_dog_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET
+    gstreamer-1.0>=1.16
+    gstreamer-app-1.0
+    gstreamer-video-1.0
+)
 
-add_executable(duojin_l1w_console
+qt_add_executable(duojin_l1w_console
     app/main.cpp
     app/robotcontroller.cpp
     app/robotcontroller.h
+    app/rtspvideoplayer.cpp
+    app/rtspvideoplayer.h
+    app/scenegeometry.cpp
+    app/scenegeometry.h
+    app/slamcontroller.cpp
+    app/slamcontroller.h
     app/qml/qml.qrc
 )
 
@@ -55,10 +75,18 @@ target_include_directories(duojin_l1w_console PRIVATE
 target_link_libraries(duojin_l1w_console PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::Network
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Quick3D
     Qt6::Multimedia
+    PkgConfig::GSTREAMER
+    Threads::Threads
     genisom_l1w_sdk
+    rclcpp::rclcpp
+    nav_msgs::nav_msgs__rosidl_typesupport_cpp
+    robots_dog_msgs::robots_dog_msgs__rosidl_typesupport_cpp
+    sensor_msgs::sensor_msgs__rosidl_typesupport_cpp
 )
 
 set_target_properties(duojin_l1w_console PROPERTIES

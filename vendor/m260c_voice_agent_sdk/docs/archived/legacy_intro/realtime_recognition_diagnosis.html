@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 实时识别诊断</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 实时识别诊断</h1>
+    <p>分析实时留存 WAV、manifest 元数据和离线复跑结果，解释为什么按键秒数与文件长度不一致、声音变怪，以及当前识别率偏低的主要原因。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html" aria-current="page">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>结论</h2>
+      <p>这批实时录音确实不正常。根因不是你按错了秒数，而是旧版 <code>voice_control</code> 在把 ALSA 采集块送入 SDK 和保存同源 WAV 时，每个块只使用固定 <code>3072</code> 字节，丢掉了每个 ALSA 周期末尾的一段音频。这样保存出来的 WAV 会周期性缺片，听感会变短、变碎或像被压缩过，SDK 实时识别拿到的也是同样受损的 PCM。</p>
+      <p>识别率低还有第二个独立原因：这批实时 WAV 的音量显著偏低。它们的平均 RMS 约 <code>131</code>，而此前稳定识别的本人样本平均 RMS 约 <code>1344</code>。这会直接增加 <code>no_valid_sound</code>、低置信度和近似命令误判。</p>
+    </section>
+
+    <section class="card">
+      <h2>按键秒数与文件长度</h2>
+      <p><code>time_per_order</code> 是“最长识别窗口”，不是承诺最终 WAV 一定这么长。SDK 内部 VAD/端点检测认为一句话结束时，可以提前结束；到达窗口上限时也会强制停止。因此，修复后文件长度仍可能短于按键秒数。</p>
+      <p>但这次的长度差异有一个更强的程序指纹：所有文件的 <code>pcm_bytes / chunks</code> 都等于 <code>3072</code>，说明保存和送 SDK 的每个音频块都被固定截成 <code>3 * PCM_MSG_LEN</code>。这不是自然 VAD 行为。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>样本</th>
+            <th>按键窗口</th>
+            <th>PCM 字节</th>
+            <th>块数</th>
+            <th>实际长度</th>
+            <th>每块字节</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>20260702_161947_001</code></td>
+            <td><code>4s</code></td>
+            <td><code>101376</code></td>
+            <td><code>33</code></td>
+            <td><code>3.168s</code></td>
+            <td><code>3072</code></td>
+          </tr>
+          <tr>
+            <td><code>20260702_162004_003</code></td>
+            <td><code>4s</code></td>
+            <td><code>89088</code></td>
+            <td><code>29</code></td>
+            <td><code>2.784s</code></td>
+            <td><code>3072</code></td>
+          </tr>
+          <tr>
+            <td><code>20260702_162114_010</code></td>
+            <td><code>5s</code></td>
+            <td><code>107520</code></td>
+            <td><code>35</code></td>
+            <td><code>3.360s</code></td>
+            <td><code>3072</code></td>
+          </tr>
+          <tr>
+            <td><code>20260702_162151_012</code></td>
+            <td><code>6s</code></td>
+            <td><code>104448</code></td>
+            <td><code>34</code></td>
+            <td><code>3.264s</code></td>
+            <td><code>3072</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>代码原因</h2>
+      <p>旧逻辑在 <code>SpeechProcess::business_data_t()</code> 中固定使用 <code>3 * PCM_MSG_LEN</code>。<code>PCM_MSG_LEN</code> 是 <code>1024</code>，因此每轮只复制和送入 <code>3072</code> 字节。实际 <code>snd_pcm_readi()</code> 读到的 ALSA 周期可能更大，尾部数据就被无声丢弃。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>修改</th>
+            <th>作用</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>src/wheeltec_mic/wheeltec_mic_ros2/include/voice_control.h</code></td>
+            <td><code>business_data_t(unsigned char* record, size_t byte_len)</code></td>
+            <td>接口显式接收本轮真实 PCM 字节数。</td>
+          </tr>
+          <tr>
+            <td><code>src/wheeltec_mic/wheeltec_mic_ros2/src/voice_control.cpp</code></td>
+            <td>调用 <code>demo_xf_mic()</code> 和 <code>appendRecognitionCapture()</code> 时使用真实 <code>byte_len</code>。</td>
+            <td>SDK 和同源 WAV 接收同一份完整音频块，不再固定截断为 <code>3072</code> 字节。</td>
+          </tr>
+          <tr>
+            <td><code>get_record_sound()</code></td>
+            <td>重采样、原始回退、无需重采样三条路径都按实际样本数计算字节数。</td>
+            <td>避免不同采样路径留下不同长度错误。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>这个修复已经编译通过。下一轮新录音的 <code>manifest.tsv</code> 不应再呈现所有行 <code>pcm_bytes / chunks = 3072</code> 的规律；如果设备周期约为 4000 字节，新 manifest 中每块平均字节数应接近真实 ALSA 周期或重采样后的真实长度。</p>
+    </section>
+
+    <section class="card">
+      <h2>3072 字节的可能意图</h2>
+      <p><code>3072</code> 不是一个合理的“固定录音秒数”，它更像厂家原始代码里为了流式识别而设定的固定音频包大小。源代码中 <code>PCM_MSG_LEN = 1024</code> 的注释写着“单次发布大小为 2048B”，这说明作者心里可能把 <code>PCM_MSG_LEN</code> 当成 1024 个 16-bit 采样点，也就是 <code>1024 * 2 = 2048</code> 字节。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>可能意图</th>
+            <th>合理之处</th>
+            <th>实际问题</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>给 SDK 喂稳定大小的流式音频块</td>
+            <td>语音 SDK 通常不要求一次性给完整文件，而是持续写入几十到一百多毫秒的 PCM 块。</td>
+            <td>固定包长可以用，但必须从输入缓冲中连续取数据，不能每次只取前段并丢弃后段。</td>
+          </tr>
+          <tr>
+            <td>沿用原始音频 topic 或串口传输包长</td>
+            <td><code>1024</code> 个 16-bit 单声道采样点等于 <code>2048</code> 字节，对应 <code>64ms</code>，是常见的音频流粒度。</td>
+            <td>当前代码把 <code>3 * PCM_MSG_LEN</code> 直接当字节数使用，单位容易混淆；如果原意是 3 组 1024 个采样点，则应是 <code>6144</code> 字节，而不是 <code>3072</code> 字节。</td>
+          </tr>
+          <tr>
+            <td>降低 SDK 调用频率</td>
+            <td><code>3072</code> 字节在 16kHz、16-bit、mono 下是 <code>1536</code> 个采样点，约 <code>96ms</code>，比 64ms 更少调用几次 SDK。</td>
+            <td>ALSA 的真实 period 由声卡和驱动协商得到。若真实 period 大于 <code>3072</code> 字节，固定复制前 <code>3072</code> 字节就会周期性丢样。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>因此，<code>3072</code> 本身不必然错误；错误在于它被当成“每次 ALSA 读取结果的完整长度”。正确做法是按 <code>snd_pcm_readi()</code> 返回的帧数和 <code>bits_per_frame</code> 计算真实字节数，或者额外实现一个连续重分包缓冲器，把完整输入流重新切成 SDK 希望的固定小块。</p>
+    </section>
+
+    <section class="card">
+      <h2>截断的数学效果</h2>
+      <p>当前音频格式是 16kHz、16-bit、单声道，所以每秒 PCM 字节数为 <code>16000 * 2 = 32000</code>。<code>3072</code> 字节等于 <code>1536</code> 个采样点，时长为 <code>1536 / 16000 = 0.096s</code>。</p>
+      <p>如果 ALSA 每轮实际给出约 <code>4000</code> 字节，也就是 <code>2000</code> 个采样点、<code>0.125s</code>，旧代码每轮只保留前 <code>3072</code> 字节，丢弃后 <code>928</code> 字节。保留比例为 <code>3072 / 4000 = 0.768</code>。一个原本接近 <code>4s</code> 的录音，在没有其他提前结束因素时，就会变成约 <code>4 * 0.768 = 3.072s</code>，这正好吻合 manifest 中多条 4 秒窗口录成约 3.072 秒的现象。</p>
+      <pre><code>原始输入： [A0 A1 A2 A3][B0 B1 B2 B3][C0 C1 C2 C3]...
+旧版输出： [A0 A1 A2   ][B0 B1 B2   ][C0 C1 C2   ]...
+效果：每个 ALSA 周期末尾固定一段语音被删除，然后把下一周期前段硬接上。</code></pre>
+      <p>这不是正常降采样，也不是单纯变小声。它是在时间轴上周期性删除片段。每个拼接点两侧的波形本来并不连续，硬接后会产生瞬时跳变；从听感上就是破碎、发紧、节奏不自然，严重时像被压缩或卡顿。对识别器来说，辅音起落、元音过渡、声调变化和静音边界都可能被削掉，声学特征序列不再符合原始发音。</p>
+      <p>VAD 也会受影响。它依赖短时能量、过零率、频谱变化和连续语音段长度来判断“有没有有效声音”和“这句话是否结束”。周期性缺片会把连续语音切碎，既可能让有效语音段不够稳定，也可能制造异常边界，从而增加 <code>no_valid_sound</code> 和低置信度。</p>
+    </section>
+
+    <section class="card">
+      <h2>RMS 的含义</h2>
+      <p>RMS 是 root mean square，即均方根。对一段 16-bit PCM，若采样值为 <code>x[0]...x[N-1]</code>，则 <code>RMS = sqrt((x[0]^2 + ... + x[N-1]^2) / N)</code>。它近似表示这段音频的平均能量；数值越大，通常表示人声越响，但它也会把背景噪声和杂音一起算进去。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>来源</th>
+            <th>数值</th>
+            <th>含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>实时留存 WAV</td>
+            <td>平均 RMS 约 <code>131</code>，最低只有 <code>69</code>。</td>
+            <td>整体电平很低，人声离静音/环境底噪更近，VAD 更容易判断为没有有效声音。</td>
+          </tr>
+          <tr>
+            <td>本人核心命令样本</td>
+            <td>平均 RMS 约 <code>1344</code>。</td>
+            <td>平均能量约为实时留存 WAV 的 <code>10.3</code> 倍，识别器更容易提取稳定语音特征。</td>
+          </tr>
+          <tr>
+            <td>峰值对比</td>
+            <td>实时样本平均峰值约 <code>1853</code>，稳定样本约 <code>10760</code>。</td>
+            <td>实时样本不仅平均能量低，瞬时最大幅度也低，说明不是单纯静音片段拉低平均值，而是整段输入都偏小。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>RMS 偏低的具体成因可能包括：说话距离更远、嘴没有朝向阵列有效拾音方向、Windows/WSL 录音增益偏低、M260C 降噪链路把远场语音压低、说话开始太晚导致有效语音比例小、以及旧版截断把本来连续的高能量片段删除。截断本身不一定按固定比例降低 RMS，但它会删除语音片段并制造不连续，使“有用语音能量”和“可识别的连续结构”同时变差。</p>
+      <p>对离线命令词识别来说，RMS 太低会造成两个后果。第一，VAD 可能不认为这是一段可靠人声，于是返回 <code>no_valid_sound</code>。第二，即使进入识别，声学特征的信噪比也低，语法匹配分数更容易落到阈值以下，表现为 <code>low_confidence</code> 或命令词近似误判。</p>
+      <p>但 RMS 不是越高越好。如果峰值接近 32767，波形会削顶失真，识别同样会下降。下一轮实测应追求“明显高于旧实时样本、又不削顶”的电平：先让新 WAV 的 RMS 至少达到数百，峰值留出余量，再比较识别结果。</p>
+    </section>
+
+    <section class="card">
+      <h2>识别率偏低</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>证据</th>
+            <th>数值</th>
+            <th>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>实时留存 WAV</td>
+            <td>12 个文件，平均长度 <code>3.016s</code>，平均 RMS <code>131</code>，平均峰值 <code>1853</code>。</td>
+            <td>音量明显偏低，且包含截断造成的周期性缺片。</td>
+          </tr>
+          <tr>
+            <td>本人核心命令样本</td>
+            <td>16 个文件，长度均为 <code>3.000s</code>，平均 RMS <code>1344</code>，平均峰值 <code>10760</code>。</td>
+            <td>音量与完整性明显更好，因此文件识别成功率高。</td>
+          </tr>
+          <tr>
+            <td>实时 WAV 离线复跑</td>
+            <td>12 个文件各跑 3 次，共 36 次；<code>ok</code> 21 次，<code>no_valid_sound</code> 15 次。</td>
+            <td>同源 WAV 离线复跑也不稳定，说明失败不只是实时 service 返回路径问题，音频本身已经差。</td>
+          </tr>
+          <tr>
+            <td>稳定样本离线复跑</td>
+            <td><code>20260702_154827_core</code> 共 48 次全部有结果，14/16 个目标命令完全正确。</td>
+            <td>离线模型和 BNF 主路径不是随机失稳；实时采样质量是当前主要矛盾。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>因此当前的低识别率应优先按顺序处理：修复后的完整音频块、提高输入音量、稳定说话时机、再看 BNF 近音命令混淆。先不要把问题直接归因于模型随机性。</p>
+    </section>
+
+    <section class="card">
+      <h2>下一轮验证</h2>
+      <ol class="compact-list">
+        <li>重新启动 <code>voice_control</code>，确保运行的是已重新编译后的节点。</li>
+        <li>按 <code>4</code> 或 <code>5</code> 录制 10 次，先只说 <code>小车前进</code>，每次开始后立刻、清楚、稍大声说。</li>
+        <li>检查 <code>recordings/realtime_recognition/manifest.tsv</code>，确认新行不再全部是 <code>3072</code> 字节每块。</li>
+        <li>用 <code>offline_file_recognize --repeat 3</code> 复跑新 WAV，比较实时结果和文件复跑结果。</li>
+        <li>如果新 WAV RMS 仍低于数百，先调整距离、朝向、音量或 Windows/WSL 录音增益，再评估语法和阈值。</li>
+      </ol>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 3 \
+  recordings/realtime_recognition/新录音.wav</code></pre>
+    </section>
+  </main>
+</body>
+</html>

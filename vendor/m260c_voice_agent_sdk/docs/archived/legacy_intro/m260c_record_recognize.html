@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 录音与离线识别</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 录音与离线识别</h1>
+    <p>当前 WSL 自定义内核已经能看到 M260C ALSA 录音设备。这里给出保存 WAV、调用离线命令词识别服务、判断结果和排错的最小流程。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html" aria-current="page">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>当前状态</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>录音设备</h3>
+          <p><code>arecord -l</code> 当前显示 <code>card 0: XFMDPV0018 [XFM-DP-V0.0.18]</code>，可用设备名为 <code>hw:0,0</code>。</p>
+        </article>
+        <article class="info-box">
+          <h3>已验证录音</h3>
+          <p>本次生成 <code>recordings/m260c_cli_check.wav</code>，格式为 16kHz、16-bit、单声道 PCM，大小约 94K。</p>
+        </article>
+        <article class="info-box">
+          <h3>已验证服务</h3>
+          <p><code>voice_control</code> 能初始化离线资源；<code>/get_offline_result_srv</code> 能进入录音并返回响应。本次没有明确说命令词，返回低置信度失败。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>保存一段录音</h2>
+      <ol class="compact-list">
+        <li><code>cd ~/ros/m260c_offline_dev</code></li>
+        <li><code>arecord -l</code></li>
+        <li><code>arecord -D hw:0,0 -d 5 -c 1 -r 16000 -f S16_LE -t wav recordings/m260c_test.wav</code></li>
+        <li><code>file recordings/m260c_test.wav</code></li>
+      </ol>
+      <p>期望文件格式是 <code>RIFF</code>、<code>WAVE</code>、<code>Microsoft PCM</code>、<code>16 bit</code>、<code>mono</code>、<code>16000 Hz</code>。如果 <code>arecord -l</code> 中声卡编号变化，把 <code>hw:0,0</code> 改为实际设备。</p>
+    </section>
+
+    <section class="card">
+      <h2>识别一段话</h2>
+      <p>当前厂家 ROS2 节点的离线识别不是默认读取已有 WAV 文件，而是在调用服务时从 ALSA 设备现场录音，再用离线命令词语法识别。要识别文字，需要在服务调用后的录音窗口内说出 <code>config/call.bnf</code> 中存在的命令词。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>终端</th>
+            <th>命令</th>
+            <th>作用</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>终端 A</td>
+            <td><code>cd ~/ros/m260c_offline_dev</code><br><code>mkdir -p logs/ros</code><br><code>export ROS_LOG_DIR=~/ros/m260c_offline_dev/logs/ros</code><br><code>source /opt/ros/humble/setup.bash</code><br><code>source install/setup.bash</code><br><code>ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2</code></td>
+            <td>启动离线识别服务节点。</td>
+          </tr>
+          <tr>
+            <td>终端 B</td>
+            <td><code>cd ~/ros/m260c_offline_dev</code><br><code>export ROS_LOG_DIR=~/ros/m260c_offline_dev/logs/ros</code><br><code>source /opt/ros/humble/setup.bash</code><br><code>source install/setup.bash</code><br><code>ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"</code></td>
+            <td>触发 5 秒离线命令词识别。执行后立刻对着麦克风说命令词。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>成功时响应应包含 <code>result='ok'</code> 和 <code>text='...'</code>。失败时先看 <code>fail_reason</code>，再看终端 A 中打印的置信度和关键字。</p>
+      <p>当前语法文件 <code>config/call.bnf</code> 中的命令词组合包括：<code>小车前进</code>、<code>小车后退</code>、<code>小车停</code>、<code>小车休眠</code>、<code>开始导航</code>、<code>打开雷达跟随</code>、<code>小车左转</code>、<code>小车右转</code>、<code>小车去I点</code> 到 <code>小车去Q点</code>。先用这些固定词验证，不要一开始说自由文本。</p>
+    </section>
+
+    <section class="card">
+      <h2>VAD、端点检测、语法匹配</h2>
+      <p>这里说的 <code>SDK 的 VAD/端点检测和语法匹配</code>，指厂家离线识别引擎在返回文字前做的三层判断。它不是 WSL 或 ROS2 的概念，而是 <code>voice_control</code> 调用离线命令词 SDK 后由 SDK 内部完成的判断。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>层次</th>
+            <th>做什么</th>
+            <th>失败时常见表现</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>VAD</td>
+            <td>判断录音窗口里有没有足够像人声的片段。背景噪声、太小声、离麦克风太远、按键后没有及时说话，都可能被判为没有有效语音。</td>
+            <td><code>no_valid_sound error</code>、置信度为 <code>0</code>。</td>
+          </tr>
+          <tr>
+            <td>端点检测</td>
+            <td>判断一句话从哪里开始、到哪里结束。窗口太短时，SDK 可能只截到前半句或后半句；说话太早也可能落在本次录音窗口外。</td>
+            <td>短时长下超时结束、低置信度、偶尔没有有效声音。</td>
+          </tr>
+          <tr>
+            <td>语法匹配</td>
+            <td>把听到的语音拿去匹配 <code>config/call.bnf</code> 中允许的命令词。当前离线 SDK 是命令词识别，不是自由听写。</td>
+            <td>说 <code>你好</code> 或说 BNF 外的句子时，通常不会得到有效文本；可能返回 <code>low_confidence...</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>因此，<code>1</code> 到 <code>3</code> 秒失败并不表示程序数组越界或内存越界；更符合现象的是录音窗口太短，VAD 和端点检测没有稳定拿到完整命令词。当前实测应把 <code>4</code> 或 <code>5</code> 秒作为默认识别窗口。</p>
+    </section>
+
+    <section class="card">
+      <h2>识别已有 WAV</h2>
+      <p>现在已有一个不依赖实时声卡的测试入口：<code>offline_file_recognize</code>。它把 WAV 文件中的 16kHz、16-bit、单声道 PCM 数据直接送入离线识别 SDK，用来判断同一段语音在模型和 BNF 语法下是否稳定。</p>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 5 \
+  install/wheeltec_mic_ros2/share/wheeltec_mic_ros2/feedback_voice/car_front.wav</code></pre>
+      <p>已测 <code>feedback_voice</code> 全部 45 个 WAV，各 3 次，共 135 次：同一文件的状态和文本没有漂移。<code>ok</code> 51 次、<code>low_confidence</code> 72 次、<code>no_valid_sound</code> 12 次。低置信度和无有效声音主要出现在不属于当前 <code>call.bnf</code> 命令空间的反馈音上。</p>
+      <p><code>car_front.wav</code> 在加入 300ms 初始化缓冲后连续 20 次全部识别为 <code>小车前进</code>，置信度 90 到 93。这个结果说明文件输入下模型/语法是稳定的；实时录音中频繁失败时，应优先查录音窗口、VAD、音量、噪声、设备桥接和说话时机。</p>
+      <p>本人核心命令样本 <code>20260702_154827_core</code> 的识别报告见 <a href="recognition_20260702_154827_core.html">20260702_154827_core 样本识别报告</a>。</p>
+    </section>
+
+    <section class="card">
+      <h2>实时失败留证</h2>
+      <p><code>voice_control</code> 现在会为每次实时识别保存一份同源 WAV：文件里的 PCM 就是同一次识别送给 SDK 的 PCM。识别结束后，它会在同目录 <code>manifest.tsv</code> 追加实时结果、置信度、阈值、窗口长度和文件路径。</p>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 voice_control --ros-args \
+  -p appid:=c176cf9d \
+  -p record_device_name:=hw:0,0 \
+  -p device_type:=M2 \
+  -p save_recognition_samples:=true</code></pre>
+      <p>默认输出目录：<code>recordings/realtime_recognition/</code>。如果实时识别失败，马上拿同一 WAV 复跑：</p>
+      <pre><code>ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 5 \
+  recordings/realtime_recognition/某次识别.wav</code></pre>
+      <p>对照方法很直接：同源 WAV 复跑成功，说明实时采集到的语音内容大体可识别，问题偏向实时流式端点、VAD 或调用时序；同源 WAV 复跑也失败，说明这次音频本身、发音、音量、噪声或 BNF 匹配就有问题。</p>
+      <p>本轮实时留证已经定位到旧版每块固定 <code>3072</code> 字节截断的问题，并发现实时录音音量远低于稳定样本。完整数据和修复记录见 <a href="realtime_recognition_diagnosis.html">实时识别诊断</a>。</p>
+    </section>
+
+    <section class="card">
+      <h2>数字键触发</h2>
+      <p><code>voice_control</code> 已增加交互式键盘触发。用终端直接运行节点时，按 <code>1</code> 到 <code>9</code> 会立即开始对应秒数的离线识别；按 <code>q</code> 退出节点。没有 TTY 的后台运行、重定向运行或 launch 运行不会启用键盘触发。</p>
+      <ol class="compact-list">
+        <li><code>cd ~/ros/m260c_offline_dev</code></li>
+        <li><code>source /opt/ros/humble/setup.bash</code></li>
+        <li><code>source install/setup.bash</code></li>
+        <li><code>ros2 run wheeltec_mic_ros2 voice_control --ros-args -p appid:=c176cf9d -p record_device_name:=hw:0,0 -p device_type:=M2</code></li>
+        <li>看到键盘触发提示后，按 <code>5</code>，然后在 5 秒内说语法内命令词。</li>
+      </ol>
+      <p>键盘触发和 ROS2 service 共用同一把识别锁。如果已经有一次识别正在进行，另一次请求会返回 <code>recognition already running</code>，避免多个请求抢同一个麦克风。</p>
+      <p>实测中 <code>1</code> 到 <code>3</code> 秒窗口偏短，容易出现 <code>no_valid_sound</code> 或 <code>confidence=0</code>；<code>4</code> 到 <code>5</code> 秒开始明显稳定。终端里的时长上限提示表示超时线程按设定结束录音，不是数组越界或内存越界。</p>
+      <p>已调整 <code>voice_control</code>：低于 <code>confidence_threshold</code> 的候选词也会显示，并写入 service 响应的 <code>text</code> 字段；但 <code>result</code> 仍为 <code>fail</code>，且不会发布到 <code>voice_words</code>，避免低置信度命令被当作有效控制指令执行。</p>
+    </section>
+
+    <section class="card">
+      <h2>只保留一个节点</h2>
+      <p>人工测试时只运行 <code>voice_control</code>，不要同时运行 <code>mic_init.launch.py</code>、<code>base.launch.py</code>、<code>call_recognition</code> 或另一个旧终端里的 <code>voice_control</code>。否则服务请求可能被旧节点接走，或者两个节点抢 <code>hw:0,0</code>。</p>
+      <p><code>无法打开音频设备:hw:0,0(Device or resource busy)</code> 有两种常见来源：一是旧 <code>voice_control</code> 或 <code>arecord</code> 仍占用 ALSA 采集子设备；二是 usbipd 端点从 WSL 脱离后，ALSA 状态没有按预期恢复。当前已经新增恢复脚本，先用脚本处理，不再依赖手工记 PID。</p>
+      <pre><code>cd ~/ros
+m260c_offline_dev/scripts/m260c_audio_recover.sh</code></pre>
+      <p>如果 <code>fuser</code> 看不到占用者，但 WSL 也看不到 <code>2207:0001 XFM-DP</code> 或 <code>arecord -l</code> 没有声卡，直接重置音频端点。本机当前音频 busid 是 <code>3-1</code>：</p>
+      <pre><code>M260C_AUDIO_BUSID=3-1 m260c_offline_dev/scripts/m260c_audio_recover.sh --reset-usb</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th>检查</th>
+            <th>命令</th>
+            <th>期望</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>ROS2 节点</td>
+            <td><code>source /opt/ros/humble/setup.bash</code><br><code>source install/setup.bash</code><br><code>ros2 node list</code></td>
+            <td>只看到一个 <code>/voice_control</code>。如果有多个同名节点或其他语音节点，先停掉。</td>
+          </tr>
+          <tr>
+            <td>服务</td>
+            <td><code>ros2 service list | rg "get_offline|voice|mic"</code></td>
+            <td>用于手动测试时只需要 <code>/get_offline_result_srv</code> 和 <code>/voice_control/...</code> 参数服务。</td>
+          </tr>
+          <tr>
+            <td>进程</td>
+            <td><code>ps -eo pid,ppid,etime,cmd | rg 'voice_control|call_recognition|ros2 run wheeltec_mic_ros2|ros2 launch wheeltec_mic_ros2'</code></td>
+            <td>看到一组 <code>ros2 run ... voice_control</code> 包装进程和 <code>.../voice_control</code> 子进程是正常的；出现多组才是问题。</td>
+          </tr>
+          <tr>
+            <td>声卡占用</td>
+            <td><code>fuser -v /dev/snd/*</code></td>
+            <td><code>voice_control</code> 通常只在服务调用期间打开声卡；空闲时没有占用不代表节点没运行。</td>
+          </tr>
+          <tr>
+            <td>ALSA 子设备状态</td>
+            <td><code>arecord -l</code></td>
+            <td><code>Subdevices: 1/1</code> 表示采集设备空闲；<code>Subdevices: 0/1</code> 表示已经被占用，新的 <code>voice_control</code> 打开 <code>hw:0,0</code> 会失败。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>需要手动清理旧节点时，先回到旧终端按 <code>q</code> 或 <code>Ctrl-C</code>。找不到旧终端时，用上面的 <code>ps</code> 或 <code>fuser</code> 找到 PID，再执行 <code>kill PID</code>；如果进程没有退出，再用 <code>kill -TERM PID</code>，最后才考虑 <code>kill -KILL PID</code>。清理后再次确认 <code>fuser -v /dev/snd/*</code> 没有占用，<code>arecord -l</code> 回到 <code>Subdevices: 1/1</code>。不要一边用 <code>launch</code> 启动，一边手动 <code>ros2 run voice_control</code>。</p>
+    </section>
+
+    <section class="card">
+      <h2>本次探测结果</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>项目</th>
+            <th>结果</th>
+            <th>含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>资源初始化</td>
+            <td><code>Initialization Offline resource parameter success</code></td>
+            <td>APPID、资源路径、动态库加载已经能走通。</td>
+          </tr>
+          <tr>
+            <td>服务调用</td>
+            <td><code>response.result='fail'</code>，<code>fail_reason='low_confidence error or 11212_license_expired_error'</code>，<code>text=' '</code></td>
+            <td>服务可调用，但这次没有形成高置信度命令词。下一步需要人工在录音窗口内说语法中的命令。</td>
+          </tr>
+          <tr>
+            <td>日志</td>
+            <td><code>logs/recognition/voice_control_probe.log</code> 和 <code>logs/recognition/service_call_probe.log</code></td>
+            <td>本次受控探测的节点输出和服务响应。</td>
+          </tr>
+          <tr>
+            <td>用户复测</td>
+            <td><code>logs/recognition/service_call_user_retry.log</code>：<code>result='ok'</code>，<code>text='小车停'</code>。</td>
+            <td>识别链路已经打通，低置信度不是资源或录音链路失效；后续重点转为命令词准确率和混淆测试。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>后续准确率测试</h2>
+      <p>本次复测成功返回了语法内命令，但文本为 <code>小车停</code>。如果实际说的是其他命令，这说明当前需要做命令词混淆测试，而不是继续排查 SDK 是否启动。</p>
+      <ol class="compact-list">
+        <li>固定距离 0.5m，连续测试 <code>小车前进</code>、<code>小车后退</code>、<code>小车停</code> 各 10 次。</li>
+        <li>每次记录服务响应的 <code>result</code>、<code>text</code>、终端 A 打印的置信度。</li>
+        <li>如果 <code>前进</code> 经常被识别为 <code>停</code>，优先改语法词，使用差异更大的短语，例如 <code>开始前进</code>、<code>立即停止</code>。</li>
+        <li>测试时只保留一个 <code>voice_control</code> 节点运行，避免旧节点接走服务请求。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>当前不稳定性</h2>
+      <p>目前通常说语法内命令可以成功，但仍会间歇出现 <code>no_valid_sound error</code> 或 <code>low_confidence error or 11212_license_expired_error</code>。这先按工程风险记录，不继续阻塞后续服务开发。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>现象</th>
+            <th>更可能的含义</th>
+            <th>临时处理</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>no_valid_sound error</code></td>
+            <td>录音窗口内没有被 SDK 判定为有效语音，可能是说话时机、音量、距离或 VAD 判断问题。</td>
+            <td>用数字键触发，按键后再说；把时长先设为 4-8 秒，不建议用 1-3 秒做正式测试。</td>
+          </tr>
+          <tr>
+            <td><code>low_confidence...</code></td>
+            <td>录到了声音，但没有稳定匹配到当前 BNF 语法中的命令词。</td>
+            <td>现在会显示低置信度候选文本；先用候选文本判断是否命令词混淆，再决定是否降阈值或改语法。</td>
+          </tr>
+          <tr>
+            <td>识别成相近命令</td>
+            <td>命令词之间声学区分度不够，或环境噪声影响。</td>
+            <td>把自定义命令改成更长、更有差异的短语，例如 <code>开始前进</code> 与 <code>立即停止</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>成功经验</h2>
+      <ol class="compact-list">
+        <li>只保留一个 <code>voice_control</code> 节点。当前成功状态下，<code>ros2 node list</code> 只有 <code>/voice_control</code>。</li>
+        <li>先用最短、最容易区分的命令测试，例如 <code>小车停</code>。确认能 <code>result='ok'</code> 后，再测 <code>小车前进</code> 和 <code>小车后退</code>。</li>
+        <li>服务调用后再说话。<code>ros2 service call</code> 打印 <code>making request</code> 后才进入录音窗口，提前说的话不会被这次服务采到。</li>
+        <li>键盘触发优先按 <code>4</code> 或 <code>5</code>。<code>1</code> 到 <code>3</code> 秒只适合验证按键和超时逻辑，不适合作为稳定识别窗口。</li>
+        <li>不要用 <code>你好</code> 这类自由文本测试离线命令词 SDK。它不是通用听写，必须说 <code>call.bnf</code> 里的语法短语。</li>
+        <li><code>confidence_threshold:=0</code> 只能用于确认服务链路，不代表识别成功；它可能让空文本也走 <code>ok</code> 分支。正式测试用 <code>20</code> 或先临时用 <code>10</code>。</li>
+        <li>服务响应里的 <code>low_confidence error or 11212_license_expired_error</code> 是厂家代码在低置信度分支写死的合并提示；如果终端 A 没有单独打印 <code>fail_reason :11212</code>，先按低置信度处理。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>版本控制策略</h2>
+      <p><code>.gitignore</code> 已调整为不再屏蔽 <code>m260c_offline_dev/src</code> 和 <code>m260c_offline_dev/recordings</code>。后续写在 SDK 工作区里的源码、配置、自定义程序和用于回归验证的录音样本会出现在 git 状态中。</p>
+      <p>重点忽略项包括 <code>build</code>、<code>install</code>、<code>log</code>、<code>logs</code>、<code>msc</code>、源码树内的 <code>audio</code>、<code>tmp</code>、<code>config/msc/*.log</code> 和 <code>GrmBuilld</code>。录音目录现在作为测试证据保留，不再按运行垃圾处理。</p>
+    </section>
+
+    <section class="card">
+      <h2>11212 与说话无关</h2>
+      <p>如果终端启动 <code>voice_control</code> 时直接打印 <code>fail_reason :11212</code>，这是真正的讯飞离线资源错误。它发生在 <code>initial_asr_paramers</code> 初始化离线资源、构建语法缓存阶段，早于录音和识别；这时说得再清楚也不会改变结果。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>看到的现象</th>
+            <th>实际含义</th>
+            <th>下一步</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>fail_reason :11212</code></td>
+            <td>真正的离线资源/试用授权过期错误。FAQ 中也把 11212 解释为离线识别服务过期。</td>
+            <td>重新申请与当前 APPID 绑定的离线命令词资源，替换 <code>common.jet</code>，删除 <code>GrmBuilld</code> 后重新构建/运行。</td>
+          </tr>
+          <tr>
+            <td><code>fail_reason='low_confidence error or 11212_license_expired_error'</code></td>
+            <td>这不一定是真 11212。厂家代码在置信度低时硬编码返回这串合并提示，无法区分低置信度和授权问题。</td>
+            <td>看终端 A 是否有 <code>fail_reason :11212</code>。没有的话，优先按低置信度处理。</td>
+          </tr>
+          <tr>
+            <td>明确说了话但仍失败</td>
+            <td>离线 SDK 是命令词识别，不是自由听写。必须说 <code>call.bnf</code> 中的固定短语，且要落在服务调用后的录音窗口内。</td>
+            <td>先说 <code>小车前进</code>、<code>小车后退</code>、<code>小车停</code> 这类短命令，并临时把 <code>confidence_threshold</code> 降到 <code>10</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>当前文件核对结果：<code>common.jet</code>、源码中的 <code>common.jet</code>、安装树中的 <code>common.jet</code> 三者 SHA-256 一致；APPID 已是 <code>c176cf9d</code>。但 <code>GrmBuilld</code> 缓存目录仍混有旧时间戳文件，所以排查真 11212 时应先清掉该缓存，让 SDK 用新资源重新生成语法网络。</p>
+    </section>
+
+    <section class="card">
+      <h2>排错顺序</h2>
+      <ol class="compact-list">
+        <li>录音失败：先看 <code>arecord -l</code>，不要只看 <code>/dev/snd</code>。</li>
+        <li><code>Device or resource busy</code>：先运行 <code>m260c_offline_dev/scripts/m260c_audio_recover.sh</code>。若 <code>fuser</code> 看不到占用者但声卡仍不可用，用 <code>M260C_AUDIO_BUSID=3-1 m260c_offline_dev/scripts/m260c_audio_recover.sh --reset-usb</code> 重置音频端点。</li>
+        <li>服务不可见：确认 <code>voice_control</code> 仍在终端 A 运行，并且两个终端都 source 了同一个 ROS2 和工作区环境。</li>
+        <li>低置信度：确认说的是 <code>config/call.bnf</code> 中已有命令词，先把 <code>confidence_threshold</code> 临时降到 <code>10</code> 做通路验证。</li>
+        <li>资源错误：核对 <code>common.jet</code>、<code>appid</code>、<code>source_path</code>。若是真 <code>11212</code>，删除 <code>config/msc/res/asr/GrmBuilld</code> 后重新运行；仍失败则说明资源本身或其绑定关系不对。</li>
+        <li>要识别已有 WAV：使用 <code>ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat N path/to/file.wav</code>；它不需要 <code>/dev/snd</code>。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 集成资料库</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 集成资料库</h1>
+    <p>面向 WSL 先开发、后迁移到开发机/小车主控的整理版本。这里放结论、硬件边界和资料分工；SDK 流程、离线环境、版本区别、质量验证拆到独立页面。</p>
+    <nav class="nav">
+      <a href="index.html" aria-current="page">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>当前判断</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>开发顺序</h3>
+          <p>先在 WSL 完成软件结构、ROS2 节点、指令映射和模拟输入闭环；硬件直连、UAC 音频、串口和装车声学测试放到迁移阶段集中验证。</p>
+        </article>
+        <article class="info-box">
+          <h3>资料范围</h3>
+          <p><code>res/1.语音模块产品资料</code> 不能覆盖 SDK 开发。它负责硬件、协议和快速验证；离线 ROS2 需要 <code>res/2</code>，在线 AIUI 需要 <code>res/3</code>，TTS 需要 <code>res/5</code>，大模型示例需要 <code>res/7</code>。</p>
+        </article>
+        <article class="info-box">
+          <h3>首选路线</h3>
+          <p>个人程序开发建议先用“不依赖小车版”建立识别结果输出，再由自己的程序订阅/调用这些输出，把自然语言命令映射到自己的控制接口。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>硬件边界</h2>
+      <div class="grid">
+        <article class="info-box">
+          <h3>设备形态</h3>
+          <p>M260C 是环形 6 麦阵列加降噪板的语音前端。对主机暴露标准 UAC 降噪音频输入、串口控制/事件、唤醒时声源角度。</p>
+        </article>
+        <article class="info-box">
+          <h3>供电</h3>
+          <p>模块侧为 DC 5V，允许 4.75V 到 5.25V，典型工作电流 300mA，最大 400mA。装车时需要额外考虑扬声器、USB 线损、电机启动瞬态和低电压状态。</p>
+        </article>
+        <article class="info-box">
+          <h3>音频</h3>
+          <p>UAC 降噪音频为 16kHz、16bit、单通道 PCM。原始音频为 8 通道：6 个麦克风加 2 路扬声器参考。</p>
+        </article>
+        <article class="info-box">
+          <h3>声源角度</h3>
+          <p>声源方向主要在唤醒词触发时输出一次。它不是持续输出所有环境声音方向的实时定位传感器。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>资料分工</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>目录</th>
+            <th>用于什么</th>
+            <th>当前阶段怎么用</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>res/1.语音模块产品资料</code></td>
+            <td>产品手册、串口协议、Windows 工具、Python 串口例程、CH9102 资料。</td>
+            <td>用于确认硬件、UAC、串口协议、唤醒事件 JSON、手动唤醒和获取原始音频的底层方式。</td>
+          </tr>
+          <tr>
+            <td><code>res/2.离线命令词识别SDK使用教程</code></td>
+            <td>离线命令词识别、ROS2 SDK、不依赖/依赖小车功能包。</td>
+            <td>作为第一阶段主线。先看不依赖小车版，建立识别文本到自定义命令的闭环。</td>
+          </tr>
+          <tr>
+            <td><code>res/3.在线AI语音识别语音合成SDK使用教程</code></td>
+            <td>AIUI 在线听写、在线 TTS、热词、AIUI 配置。</td>
+            <td>第二阶段再接入。它有网络、APPID/KEY、云端服务和 so 库配置成本。</td>
+          </tr>
+          <tr>
+            <td><code>res/5.TTS文字转音频</code></td>
+            <td>离线 TTS 生成音频文件。</td>
+            <td>用于提示音、确认音、错误播报，适合做独立工具，不必一开始接进控制闭环。</td>
+          </tr>
+          <tr>
+            <td><code>res/7.语音模块与DeepSeek大模型结合应用</code></td>
+            <td>Ollama/DeepSeek 示例、在线模型参数切换。</td>
+            <td>放在最后。大模型只应产生候选意图或问答回复，不应直接驱动底盘。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

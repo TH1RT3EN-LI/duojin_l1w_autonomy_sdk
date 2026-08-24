@@ -1,0 +1,17 @@
+<svg width="24" height="24" viewBox="0 0 24 24"
+     fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sparkGradient" x1="3" y1="3" x2="22" y2="21" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#23D5FF"/>
+      <stop offset=".36" stop-color="#5B8CFF"/>
+      <stop offset=".68" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#FF6FAE"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 2
+           C12.6 7.4 16.6 11.4 22 12
+           C16.6 12.6 12.6 16.6 12 22
+           C11.4 16.6 7.4 12.6 2 12
+           C7.4 11.4 11.4 7.4 12 2Z"
+        fill="url(#sparkGradient)"/>
+</svg>

@@ -1,0 +1,33 @@
+l1w_loop_closure:
+  ros__parameters:
+    keyframe_translation: 0.50
+    keyframe_rotation: 0.20
+    keyframe_minimum_interval: 0.10
+    keyframe_maximum_interval: 2.0
+
+    loop_search_radius: 2.0
+    loop_minimum_path_distance: 8.0
+    loop_minimum_keyframe_separation: 30
+    loop_candidate_separation: 10
+    loop_maximum_candidates: 5
+
+    keyframe_voxel_size: 0.20
+    map_voxel_size: 0.10
+    minimum_cloud_points: 500
+    synchronization_tolerance: 0.05
+
+    gicp_threads: 4
+    gicp_maximum_correspondence: 1.0
+    gicp_maximum_fitness: 0.30
+    gicp_maximum_correction_translation: 1.0
+    gicp_maximum_correction_yaw: 0.50
+
+    grid_minimum_height: 0.05
+    grid_maximum_height: 2.00
+    grid_resolution: 0.05
+    grid_outlier_radius: 0.25
+    grid_minimum_neighbors: 3
+
+    # Set explicitly for a mapping session before calling
+    # /loop_closure/save_map. Empty is intentionally fail-closed.
+    output_pcd: ""

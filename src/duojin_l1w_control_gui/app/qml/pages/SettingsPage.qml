@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import "../components"
@@ -11,7 +11,7 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        spacing: 14
+        spacing: root.theme.spacingM
 
         GlassCard {
             theme: root.theme
@@ -21,7 +21,7 @@ Item {
 
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 18
+                spacing: root.theme.spacingL
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -30,18 +30,18 @@ Item {
                         spacing: 3
 
                         Text {
-                            text: "连接"
+                            text: qsTr("连接")
                             color: root.theme.text
                             font.family: root.theme.fontFamily
-                            font.pixelSize: 18
+                            font.pixelSize: root.theme.typeTitle
                             font.weight: Font.DemiBold
                         }
 
                         Text {
-                            text: "UDP"
+                            text: qsTr("UDP")
                             color: root.theme.tertiaryText
                             font.family: root.theme.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: root.theme.typeCaption
                             font.weight: Font.Bold
                             font.letterSpacing: 1.0
                         }
@@ -52,35 +52,35 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 1
+                    Layout.preferredHeight: 1
                     color: root.theme.border
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 15
+                    spacing: root.theme.spacingM
                     enabled: !robot.connected && !robot.connecting
                     opacity: enabled ? 1.0 : 0.45
 
-                    FieldLabel { text: "本机 IP" }
+                    FieldLabel { text: qsTr("本机 IP") }
                     StyledField {
                         id: localIpField
                         Layout.fillWidth: true
                         text: robot.localIp
-                        placeholderText: "192.168.234.15"
+                        placeholderText: qsTr("192.168.234.15")
                         onEditingFinished: robot.localIp = text
                     }
 
-                    FieldLabel { text: "机器人 IP" }
+                    FieldLabel { text: qsTr("机器人 IP") }
                     StyledField {
                         id: robotIpField
                         Layout.fillWidth: true
                         text: robot.robotIp
-                        placeholderText: "192.168.234.1"
+                        placeholderText: qsTr("192.168.234.1")
                         onEditingFinished: robot.robotIp = text
                     }
 
-                    FieldLabel { text: "UDP 端口" }
+                    FieldLabel { text: qsTr("UDP 端口") }
                     StyledField {
                         id: portField
                         Layout.fillWidth: true
@@ -92,27 +92,6 @@ Item {
                 }
 
                 Item { Layout.fillHeight: true }
-
-                Text {
-                    Layout.fillWidth: true
-                    visible: robot.lastError.length > 0
-                    text: robot.lastError
-                    color: root.theme.red
-                    elide: Text.ElideRight
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                }
-
-                ActionButton {
-                    theme: root.theme
-                    Layout.fillWidth: true
-                    text: robot.connected ? "断开" : robot.connecting ? "连接中" : "连接"
-                    fillColor: robot.connected ? root.theme.secondaryAction : root.theme.accent
-                    textColor: robot.connected ? root.theme.text : "white"
-                    enabled: !robot.connecting
-                    onClicked: robot.connected ? robot.disconnectRobot() : robot.connectRobot()
-                }
             }
         }
 
@@ -120,130 +99,219 @@ Item {
             Layout.fillHeight: true
             Layout.preferredWidth: 340
             Layout.minimumWidth: 300
-            spacing: 14
+            spacing: root.theme.spacingM
 
             GlassCard {
                 theme: root.theme
                 Layout.fillWidth: true
                 Layout.preferredHeight: 180
 
-                Text {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    text: "网络"
-                    color: root.theme.secondaryText
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 10
 
-                SignalGauge {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    theme: root.theme
-                    value: robot.signalStrength
-                }
+                    Text {
+                        text: qsTr("截图保存位置")
+                        color: root.theme.secondaryText
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: root.theme.typeLabel
+                        font.weight: Font.DemiBold
+                    }
 
-                Text {
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    text: robot.signalInterface.length > 0 ? robot.signalInterface : "—"
-                    color: root.theme.tertiaryText
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 11
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("支持绝对路径和 ~/ 开头的路径")
+                        color: root.theme.tertiaryText
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: root.theme.typeCaption
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("配置文件：%1").arg(robot.configFilePath)
+                        elide: Text.ElideMiddle
+                        color: root.theme.tertiaryText
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: root.theme.typeCaption
+                    }
+
+                    StyledField {
+                        Layout.fillWidth: true
+                        text: robot.screenshotDirectory
+                        placeholderText: qsTr("~/Pictures/L1W Screenshots")
+                        onEditingFinished: robot.screenshotDirectory = text
+                    }
+
+                    Item { Layout.fillHeight: true }
                 }
             }
 
             GlassCard {
                 theme: root.theme
                 Layout.fillWidth: true
-                Layout.preferredHeight: 180
+                Layout.fillHeight: true
 
-                Text {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    text: "机器人"
-                    color: root.theme.secondaryText
-                    font.family: root.theme.fontFamily
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                }
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: root.theme.spacingS
 
-                Column {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    spacing: 12
+                    Text {
+                        text: qsTr("建图与定位")
+                        color: root.theme.text
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: root.theme.typeTitle
+                        font.weight: Font.DemiBold
+                    }
 
-                    StatusRow { label: "通信"; value: robot.connected ? "正常" : "离线"; active: robot.connected }
-                    StatusRow { label: "模式"; value: robot.controlModeName; active: robot.connected }
-                    StatusRow {
-                        label: "电量"
-                        value: robot.connected && robot.batteryLevel >= 0 ? robot.batteryLevel + "%" : "—"
-                        active: robot.connected && robot.batteryLevel > 20
+                    Text {
+                        text: qsTr("NX 与 ROS 2")
+                        color: root.theme.tertiaryText
+                        font.family: root.theme.fontFamily
+                        font.pixelSize: root.theme.typeCaption
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.0
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: root.theme.border
+                    }
+
+                    ScrollView {
+                        id: slamSettingsScroll
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                        ColumnLayout {
+                            width: slamSettingsScroll.availableWidth
+                            spacing: root.theme.spacingS
+
+                            FieldLabel { text: qsTr("NX 地址") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.remoteHost
+                                onEditingFinished: slam.remoteHost = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("SSH 用户") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.remoteUser
+                                onEditingFinished: slam.remoteUser = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("Lite 工作区") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.remoteWorkspace
+                                onEditingFinished: slam.remoteWorkspace = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("SLAM 原始 PCD（NX 路径）") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.mapPcdPath
+                                onEditingFinished: slam.mapPcdPath = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("地图包根目录（NX 路径）") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.mapBundleRoot
+                                onEditingFinished: slam.mapBundleRoot = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("地图站点") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.mapSite
+                                onEditingFinished: slam.mapSite = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("传感器标定/建图配置（NX 路径）") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.mapCalibrationPath
+                                onEditingFinished: slam.mapCalibrationPath = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("当前激活地图包") }
+                            Text {
+                                Layout.fillWidth: true
+                                text: slam.activeMapBundlePath
+                                color: root.theme.tertiaryText
+                                elide: Text.ElideMiddle
+                                font.family: root.theme.fontFamily
+                                font.pixelSize: root.theme.typeCaption
+                                ToolTip.visible: activeBundleHover.hovered && truncated
+                                ToolTip.text: text
+
+                                HoverHandler { id: activeBundleHover }
+                            }
+
+                            FieldLabel { text: qsTr("Zenoh Router") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: slam.zenohEndpoint
+                                onEditingFinished: slam.zenohEndpoint = text.trim()
+                            }
+
+                            FieldLabel { text: qsTr("ROS Domain") }
+                            StyledField {
+                                Layout.fillWidth: true
+                                text: String(slam.rosDomainId)
+                                inputMethodHints: Qt.ImhDigitsOnly
+                                validator: IntValidator { bottom: 0; top: 232 }
+                                onEditingFinished: slam.rosDomainId = Number(text)
+                            }
+                        }
+                    }
+
+                    ActionButton {
+                        Layout.fillWidth: true
+                        theme: root.theme
+                        text: qsTr("应用并重连 ROS")
+                        fillColor: root.theme.secondaryAction
+                        textColor: root.theme.text
+                        enabled: !slam.commandRunning
+                        onClicked: slam.restartRos()
                     }
                 }
             }
-
-            Item { Layout.fillHeight: true }
         }
     }
 
     component FieldLabel: Text {
         color: root.theme.secondaryText
         font.family: root.theme.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: root.theme.typeLabel
         font.weight: Font.Medium
         Layout.bottomMargin: -9
     }
 
     component StyledField: TextField {
         color: root.theme.text
+        placeholderTextColor: root.theme.tertiaryText
         selectionColor: root.theme.accent
         selectedTextColor: "white"
         font.family: root.theme.fontFamily
-        font.pixelSize: 14
-        leftPadding: 13
-        rightPadding: 13
-        implicitHeight: 42
+        font.pixelSize: root.theme.typeBody
+        leftPadding: 11
+        rightPadding: 11
+        implicitHeight: 40
 
         background: Rectangle {
-            radius: 10
+            anchors.fill: parent
+            anchors.topMargin: 3
+            anchors.bottomMargin: 3
+            radius: root.theme.radiusControl
             color: root.theme.tile
             border.color: parent.activeFocus ? root.theme.accent : root.theme.border
             border.width: parent.activeFocus ? 2 : 1
         }
     }
 
-    component StatusRow: RowLayout {
-        required property string label
-        required property string value
-        property bool active: false
-        width: parent ? parent.width : 0
-
-        Text {
-            text: label
-            color: root.theme.secondaryText
-            font.family: root.theme.fontFamily
-            font.pixelSize: 12
-        }
-
-        Item { Layout.fillWidth: true }
-
-        Rectangle {
-            width: 6
-            height: 6
-            radius: width / 2
-            color: active ? root.theme.green : root.theme.tertiaryText
-        }
-
-        Text {
-            text: value
-            color: root.theme.text
-            font.family: root.theme.fontFamily
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-        }
-    }
 }

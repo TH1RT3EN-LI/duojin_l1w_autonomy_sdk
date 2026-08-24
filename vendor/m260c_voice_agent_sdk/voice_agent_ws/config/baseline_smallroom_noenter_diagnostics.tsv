@@ -1,0 +1,4 @@
+case_id	factor	device	duration_sec	countdown_sec	repeats	prompt_start	prompt_end	flow	site_label	distance_m	angle_deg	speaker_mode	noise_mode	notes
+smallroom_per_enter_full16	operator_flow	hw:0,0	3	3	1	1	16	per_prompt	small_room	1.0	0	silent	quiet	Small-room control: per-sample Enter, prompts 1-16, tests whether manual pacing prevents the level collapse seen in no-enter continuous recording.
+smallroom_noenter_slow_full16	operator_flow	hw:0,0	3	8	1	1	16	continuous	small_room	1.0	0	silent	quiet	Small-room continuous no-enter with a longer 8s countdown/gap before every sample; tests whether extra recovery time prevents AGC/DSP level collapse.
+smallroom_noenter_005_008_first	operator_flow	hw:0,0	3	3	1	5	8	continuous	small_room	1.0	0	silent	quiet	Small-room order probe: starts at prompt 005 under no-enter; if 005 is clean here, the previous collapse was order/state dependent rather than phrase dependent.

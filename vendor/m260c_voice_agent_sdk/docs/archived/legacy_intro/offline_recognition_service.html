@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M260C 离线识别服务</title>
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <header class="page-head">
+    <h1>M260C 离线识别服务</h1>
+    <p>解释当前 ROS2 离线命令词服务的接口、机制、资源限制、文件分布、指令扩展、识别质量问题和本人语料录制流程。</p>
+    <nav class="nav">
+      <a href="index.html">概览</a>
+      <a href="sdk.html">SDK 流程</a>
+      <a href="m260c_offline_dev.html">离线环境</a>
+      <a href="usbipd_wsl.html">WSL 桥接</a>
+      <a href="offline_recognition_service.html" aria-current="page">离线识别</a>
+      <a href="m260c_record_recognize.html">录音识别</a>
+      <a href="progress.html">进展记录</a>
+      <a href="variants.html">小车版本</a>
+      <a href="quality.html">质量验证</a>
+      <a href="recognition_20260702_154827_core.html">样本报告</a>
+      <a href="realtime_recognition_diagnosis.html">实时诊断</a>
+      <a href="closing_summary.html">收尾总结</a>
+      <a href="asr_options.html">ASR 路线</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>一句话结论</h2>
+      <p>当前服务是一个 ROS2 包装层：它每次收到 <code>/get_offline_result_srv</code> 请求后，打开 M260C 的 UAC 录音设备，录制 16kHz、16-bit、单声道 PCM，把音频分块送给讯飞/厂家离线命令词引擎，再把引擎返回的 <code>rawtext</code> 和 <code>confidence</code> 解析成 ROS2 service 响应。</p>
+      <p>它“离线”的含义是识别时不做云端自由听写；但它仍受离线授权资源约束。<code>common.jet</code> 与 APPID/试用资源绑定，过期或不匹配时会在初始化阶段报 <code>11212</code>，服务还没真正开始听你说话就会被挡住。</p>
+    </section>
+
+    <section class="card">
+      <h2>资料依据</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>资料</th>
+            <th>读到的要点</th>
+            <th>对当前开发的影响</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>res/readme【使用前必看】.pdf.txt</code></td>
+            <td>离线 SDK 是命令词识别，命令词最大长度为 16 个汉字，使用前需要先构建并加载语法。</td>
+            <td>它不是任意语音听写；想识别新指令，核心是改 BNF 语法和动作映射。</td>
+          </tr>
+          <tr>
+            <td><code>res/语音常见问题汇总手册_2026.01.16.pdf.txt</code></td>
+            <td>M260C 是 Windows &amp; Linux 通用 UAC 设备；降噪音频为 16kHz、16bit、单通道 PCM；11212 表示离线识别服务试用资源过期。</td>
+            <td>当前 <code>arecord</code> 与服务录音参数应保持 16kHz/S16LE/mono；11212 优先查 <code>common.jet</code> 与 APPID。</td>
+          </tr>
+          <tr>
+            <td><code>res/1.语音模块产品资料/产品文档/1.新版M260C产品手册.pdf.txt</code></td>
+            <td>UAC 接口会虚拟出标准单通道 UAC 设备，同时虚拟出串口用于主机与声卡交互控制。</td>
+            <td>当前 WSL 阶段只桥接音频端点即可录音识别；后续要唤醒角度、手动唤醒、原始音频时再接 CH9102 串口。</td>
+          </tr>
+          <tr>
+            <td><code>res/2.../语音模块使用指南v2.0_20260601.pdf.txt</code></td>
+            <td>APPID 和 <code>common.jet</code> 需要匹配；试用期通常 90 天；<code>GrmBuilld</code> 是语法构建缓存，可删除重建；VAD 端点检测默认尾部静音约 0.9 秒。</td>
+            <td>换资源后应同步 APPID，必要时清理 <code>GrmBuilld</code>；<code>no_valid_sound</code> 与 VAD/说话时机密切相关。</td>
+          </tr>
+          <tr>
+            <td><code>res/2.../语音模块ROS2功能使用教程v3.0_20260601.pdf.txt</code></td>
+            <td>用户参数包括 <code>confidence_threshold</code>、<code>time_per_order</code>、<code>appid</code>、录音设备名；“开始录音”时说话、唤醒角度对准声源可以提升识别效率。</td>
+            <td>当前建议 <code>time_per_order=5</code>，阈值先用 20；质量排查时记录置信度，不只看 ok/fail。</td>
+          </tr>
+          <tr>
+            <td><code>res/1.../2.串口通信协议文档.pdf.txt</code></td>
+            <td>CH9102 串口用于握手、唤醒事件、手动唤醒、设置唤醒词、原始音频等 JSON/二进制消息。</td>
+            <td>它不是当前 service 的必需输入，但会影响后续完整语音交互、波束/角度与装车集成。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>服务接口</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>项目</th>
+            <th>当前值</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>节点</td>
+            <td><code>/voice_control</code></td>
+            <td>由 <code>wheeltec_mic_ros2</code> 包的 <code>voice_control</code> 可执行文件提供。</td>
+          </tr>
+          <tr>
+            <td>服务</td>
+            <td><code>/get_offline_result_srv</code></td>
+            <td>类型为 <code>wheeltec_mic_msg/srv/GetOfflineResult</code>。</td>
+          </tr>
+          <tr>
+            <td>请求字段</td>
+            <td><code>offline_recognise_start</code><br><code>confidence_threshold</code><br><code>time_per_order</code></td>
+            <td>分别表示是否开始识别、最低置信度阈值、最大录音秒数。当前键盘触发固定用阈值 20。</td>
+          </tr>
+          <tr>
+            <td>响应字段</td>
+            <td><code>result</code><br><code>fail_reason</code><br><code>text</code></td>
+            <td><code>ok</code> 时发布有效文本；低置信度时也会显示候选词，但 <code>result</code> 仍是 <code>fail</code>。</td>
+          </tr>
+          <tr>
+            <td>成功话题</td>
+            <td><code>/voice_words</code></td>
+            <td>只有达到阈值时才发布，避免低置信度候选直接驱动控制程序。</td>
+          </tr>
+          <tr>
+            <td>录音设备</td>
+            <td><code>hw:0,0</code> 或 <code>hw:CARD=XFMDPV0018,DEV=0</code></td>
+            <td>当前 WSL 中 M260C 显示为 <code>XFM-DP-V0.0.18</code>。</td>
+          </tr>
+          <tr>
+            <td>音频格式</td>
+            <td><code>S16_LE</code>、单声道、<code>16000Hz</code></td>
+            <td>来自 <code>include/record_param.h</code>，与 M260C 降噪 UAC 输出规格一致。</td>
+          </tr>
+        </tbody>
+      </table>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 voice_control --ros-args \
+  -p appid:=c176cf9d \
+  -p record_device_name:=hw:0,0 \
+  -p device_type:=M2</code></pre>
+      <pre><code>ros2 service call /get_offline_result_srv wheeltec_mic_msg/srv/GetOfflineResult \
+  "{offline_recognise_start: 1, confidence_threshold: 20, time_per_order: 5}"</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>运行机制</h2>
+      <ol class="compact-list">
+        <li>节点启动时读取参数 <code>appid</code>、<code>record_device_name</code>、<code>device_type</code>。</li>
+        <li><code>init_asr_params()</code> 组合 <code>common.jet</code>、<code>GrmBuilld</code>、<code>call.bnf</code> 路径，调用 <code>initial_asr_paramers()</code> 初始化离线资源并构建语法网络。</li>
+        <li>service 被调用后，用 <code>create_asr_engine()</code> 创建一次识别引擎。</li>
+        <li><code>get_record_sound()</code> 打开 ALSA 采集设备，按 16kHz/S16LE/mono 读取音频；如果硬件采样率不是 16kHz，会用 <code>libsamplerate</code> 重采样。</li>
+        <li><code>business_data_t()</code> 按本轮实际 PCM 字节数复制音频块，第一次以开始状态、后续以中间状态送入 <code>demo_xf_mic()</code>；旧版固定取 <code>3 * PCM_MSG_LEN</code> 已修正。</li>
+        <li>厂家/讯飞二进制库在内部做 VAD 端点检测、语法命令匹配、置信度计算，并把结果写入 <code>whole_result</code>。</li>
+        <li><code>show_result()</code> 从返回 XML 样式文本里提取 <code>rawtext</code> 和 <code>confidence</code>。</li>
+        <li>达到阈值则返回 <code>result=ok</code> 并发布 <code>/voice_words</code>；低于阈值则返回 <code>result=fail</code>，但保留候选文本用于调试；完全没有结果则返回 <code>no_valid_sound error</code>。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>直接接口</h2>
+      <p>这里把“语音文件”理解为一段已经采集到的语音数据即可：它可以来自实时麦克风，也可以来自 WAV/PCM 文件。当前库实际需要的是 16kHz、16-bit、小端、单声道 PCM 数据；如果输入是 WAV，需要跳过 WAV 头，只把 PCM payload 送入识别器。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>层级</th>
+            <th>接口</th>
+            <th>一进一出怎么理解</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>厂家封装层</td>
+            <td><code>initial_asr_paramers()</code><br><code>create_asr_engine()</code><br><code>demo_xf_mic()</code><br><code>whole_result</code><br><code>delete_asr_engine()</code></td>
+            <td>先用 <code>common.jet</code>、<code>GrmBuilld</code>、<code>call.bnf</code> 初始化资源；然后创建识别引擎；再把语音 PCM 分块送入 <code>demo_xf_mic()</code>；最后从全局 <code>whole_result</code> 读出 XML 样式识别结果。</td>
+          </tr>
+          <tr>
+            <td>讯飞 MSC 层</td>
+            <td><code>QISRSessionBegin()</code><br><code>QISRAudioWrite()</code><br><code>QISRGetResult()</code><br><code>QISRSessionEnd()</code></td>
+            <td>这是更底层的标准流程：开始会话、写入语音、读取结果、结束会话。厂家封装层内部就是围绕这些符号工作。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>已经确认 <code>liboffline_record_lib.so</code> 导出 <code>initial_asr_paramers</code>、<code>create_asr_engine</code>、<code>demo_xf_mic</code>、<code>delete_asr_engine</code>、<code>run_asr</code>、<code>whole_result</code>、<code>whether_finised</code>。当前已新增 <code>offline_file_recognize</code>：它读取 WAV，校验格式，抽出 PCM payload，默认走 SDK 内部 <code>run_asr()</code> 文件识别路径，再解析 <code>whole_result</code>。</p>
+      <p>注意这不是严格两个函数调用，因为识别器按流式音频工作，需要初始化资源、构建语法、写入语音并依赖 VAD/结束状态；但工程抽象上就是“语音 PCM 输入，识别文本和置信度输出”。</p>
+    </section>
+
+    <section class="card">
+      <h2>文件直送验证</h2>
+      <p>新增程序：<code>m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/src/offline_file_recognize.cpp</code>。它不打开 <code>/dev/snd</code>，所以可以在麦克风没桥接、声卡忙、或者只想验证模型/语法时运行。CMake 已安装为 <code>ros2 run wheeltec_mic_ros2 offline_file_recognize</code>。</p>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 20 \
+  install/wheeltec_mic_ros2/share/wheeltec_mic_ros2/feedback_voice/car_front.wav</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th>测试</th>
+            <th>结果</th>
+            <th>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>核心反馈音频 5 个，各 5 次</td>
+            <td><code>小车前进</code>、<code>小车后退</code>、<code>小车左转</code>、<code>小车右转</code>、<code>小车停</code> 均能识别；置信度大致为 69 到 97。</td>
+            <td>已有 WAV 可以直接送入离线识别引擎，不需要实时录音。</td>
+          </tr>
+          <tr>
+            <td>全部 <code>feedback_voice/*.wav</code>，45 个文件各 3 次</td>
+            <td>共 135 次：<code>ok</code> 51 次，<code>low_confidence</code> 72 次，<code>no_valid_sound</code> 12 次。</td>
+            <td>同一个文件三轮状态和文本没有漂移；低置信度主要来自不在当前 BNF 语法内或语义不匹配的反馈音。</td>
+          </tr>
+          <tr>
+            <td><code>car_front.wav</code> 连续 20 次</td>
+            <td>加入 300ms 初始化缓冲后，20/20 成功，文本均为 <code>小车前进</code>，置信度 90 到 93。</td>
+            <td>模型/语法路径本身稳定；首轮过快送音频可能触发 SDK 资源热启动问题。</td>
+          </tr>
+          <tr>
+            <td>直接手写 <code>demo_xf_mic()</code> stream 模式</td>
+            <td>曾触发 <code>QISRGetResult failed! error code: 23108</code>，后续写入句柄失效。</td>
+            <td>文件测试默认使用 SDK 自带 <code>run_asr()</code> 文件路径，不再猜测私有状态机。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>日志保存在 <code>m260c_offline_dev/logs/recognition/offline_file_all_feedback_sdk_file_20260702.tsv</code> 和 <code>offline_file_car_front_20x_after_init_wait_20260702.tsv</code>。结论是：文件输入下同一音频的结果高度一致；你现在实时测试中频繁出现 <code>no_valid_sound</code> 和 <code>low_confidence</code>，更可能来自实时采集、VAD 端点、说话时机、现场音量/噪声或 BNF 语法覆盖，而不是离线模型每轮随机不稳定。</p>
+    </section>
+
+    <section class="card">
+      <h2>实时同源留证</h2>
+      <p><code>voice_control</code> 已增加实时识别留证：每次调用 <code>/get_offline_result_srv</code> 或按数字键触发识别时，都会把实际送进 <code>demo_xf_mic()</code> 的同一批 PCM 保存成 WAV，并在同目录 <code>manifest.tsv</code> 记录本次实时识别结果。</p>
+      <p>这批留证音频暴露过一次重要问题：旧逻辑每个音频块只保存和送入 <code>3072</code> 字节，导致实时 WAV 变短、变碎并降低识别率。完整诊断见 <a href="realtime_recognition_diagnosis.html">实时识别诊断</a>。</p>
+      <p>默认目录为 <code>/home/wuzg/ros/m260c_offline_dev/recordings/realtime_recognition</code>。可用参数关闭或改目录：</p>
+      <pre><code>ros2 run wheeltec_mic_ros2 voice_control --ros-args \
+  -p appid:=c176cf9d \
+  -p record_device_name:=hw:0,0 \
+  -p device_type:=M2 \
+  -p save_recognition_samples:=true \
+  -p recognition_sample_dir:=/home/wuzg/ros/m260c_offline_dev/recordings/realtime_recognition</code></pre>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>内容</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>YYYYMMDD_HHMMSS_NNN.wav</code></td>
+            <td>WAV data chunk 中保存的是实时识别中传给 SDK 的同一份 16kHz、16-bit、单声道 PCM。</td>
+            <td>用于复跑 <code>offline_file_recognize</code>，判断实时失败是不是音频本身导致。</td>
+          </tr>
+          <tr>
+            <td><code>YYYYMMDD_HHMMSS_NNN.result.xml</code></td>
+            <td>如果 SDK 返回了原始 XML 结果，就把 <code>whole_result</code> 保存下来。</td>
+            <td>用于排查 rawtext、confidence 和 SDK 内部返回结构。</td>
+          </tr>
+          <tr>
+            <td><code>manifest.tsv</code></td>
+            <td>记录 <code>result</code>、<code>fail_reason</code>、<code>text</code>、<code>confidence</code>、阈值、识别窗口、PCM 字节数、chunk 数、设备名、APPID。</td>
+            <td>用于把实时识别结果和后续文件复跑结果做对照。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>需要注意：这份 WAV 的音频负载与实时送入 SDK 的 PCM 一致，但文件复跑走的是 SDK 的 <code>run_asr()</code> 文件路径，不是实时 <code>demo_xf_mic()</code> 流路径。如果实时失败、同源 WAV 文件复跑成功，重点查实时流式 VAD、端点和调用时序；如果文件复跑也失败，重点查录音音量、发音、噪声或语法混淆。</p>
+      <pre><code>cd ~/ros/m260c_offline_dev
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 run wheeltec_mic_ros2 offline_file_recognize --repeat 5 \
+  recordings/realtime_recognition/YYYYMMDD_HHMMSS_NNN.wav</code></pre>
+    </section>
+
+    <section class="card">
+      <h2>离线限制</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>限制</th>
+            <th>表现</th>
+            <th>工程含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>common.jet</code> 授权资源</td>
+            <td>资源过期或 APPID 不匹配时，初始化会报 <code>11212</code>。</td>
+            <td>“离线”不等于资源永久可用；离线库在本地检查资源授权，过期就拒绝服务。</td>
+          </tr>
+          <tr>
+            <td>二进制库闭源</td>
+            <td><code>libmsc.so</code> 与 <code>liboffline_record_lib.so</code> 负责真正识别、VAD、语法构建。</td>
+            <td>我们能改 ROS2 包装层、BNF、参数和测试流程，但不能直接解释或重写内部评分算法。</td>
+          </tr>
+          <tr>
+            <td>命令词语法</td>
+            <td>只会识别 <code>call.bnf</code> 中允许的短命令，不是自由听写。</td>
+            <td>说“你好”或 BNF 外语句，通常会无结果或低置信度。</td>
+          </tr>
+          <tr>
+            <td>当前硬编码路径</td>
+            <td><code>include/user_interface.h</code> 中 <code>source_path</code> 指向当前源码目录。</td>
+            <td>迁移目录或换机器后需要改路径并重新编译；否则即使 install 里有文件，运行时也可能去旧路径找资源。</td>
+          </tr>
+          <tr>
+            <td>当前 service 只读实时麦克风</td>
+            <td><code>/get_offline_result_srv</code> 仍然只从 ALSA 实时录音；文件测试由独立命令 <code>offline_file_recognize</code> 完成。</td>
+            <td>本人录音样本可直接交给 <code>offline_file_recognize</code> 做回归测试；如需网络/ROS service 形式的文件识别，再另包一层服务接口。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>模型权重</h2>
+      <p>严格说，语音模型的“权重”是训练后得到的一组数值参数。识别器用这些参数把音频特征映射到音素、拼音、词或命令结果。它类似神经网络或统计模型的参数，不是录音文件，也不是提示音。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>层次</th>
+            <th>在本项目中对应什么</th>
+            <th>你能不能直接改</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>M260C 前端算法</td>
+            <td>麦克风板/降噪板固件里的波束成形、降噪、回声消除、唤醒检测和声源定位参数。</td>
+            <td>基本不能。资料明确这些固件算法闭源，只能通过串口配置少量参数，例如唤醒词、阈值、波束或音量类参数。</td>
+          </tr>
+          <tr>
+            <td>讯飞离线命令词识别模型</td>
+            <td>最接近的是 <code>common.jet</code> 这个离线识别资源包，以及它被 <code>libmsc.so</code> / <code>liboffline_record_lib.so</code> 加载后的内部状态。</td>
+            <td>不能直接编辑。<code>common.jet</code> 是供应商打包的二进制资源，和 APPID/授权绑定；你只能替换为新的官方资源。</td>
+          </tr>
+          <tr>
+            <td>命令词搜索空间</td>
+            <td><code>call.bnf</code> 和由它生成的 <code>GrmBuilld/</code> 缓存。</td>
+            <td>可以改。这不是基础声学模型权重，而是“允许识别哪些命令”的语法网络。</td>
+          </tr>
+          <tr>
+            <td>播报声音</td>
+            <td><code>feedback_voice/*.wav</code>。</td>
+            <td>可以替换，但它只是播放素材，不参与识别模型。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>因此，如果你问当前服务里的“语音模型权重在哪里”，最工程化的回答是：它们没有以可编辑的 PyTorch、ONNX、TensorFlow 或明文参数形式暴露出来；对当前离线命令词识别而言，最接近权重载体的是 <code>common.jet</code>，真正运行它的是闭源动态库。我们能控制的是 <code>common.jet</code> 是否有效、<code>appid</code> 是否匹配、<code>call.bnf</code> 如何限定命令、录音质量和置信度阈值。</p>
+      <p>你的本人录音不能“喂给它训练”。这些录音的用途是测试：反复验证同一条命令在不同距离、方向和噪声下是否被识别为同一文本，以及置信度是否稳定。</p>
+    </section>
+
+    <section class="card">
+      <h2>本地文件</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>文件或目录</th>
+            <th>作用</th>
+            <th>注意</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/src/voice_control.cpp</code></td>
+            <td>ROS2 service、ALSA 录音、键盘触发、结果解析主逻辑。</td>
+            <td>当前已加识别互斥锁、键盘 1-9 秒触发、低置信度候选显示。</td>
+          </tr>
+          <tr>
+            <td><code>src/offline_file_recognize.cpp</code></td>
+            <td>离线文件输入测试入口。读取 WAV，抽出 16kHz/S16LE/mono PCM，调用 SDK <code>run_asr()</code>，输出 TSV。</td>
+            <td>用于把“模型/BNF 是否稳定”和“实时录音是否稳定”分开验证。</td>
+          </tr>
+          <tr>
+            <td><code>include/user_interface.h</code></td>
+            <td>离线资源路径、语法路径、APPID 全局变量、PCM 块大小。</td>
+            <td><code>source_path</code> 是迁移时最容易踩坑的硬编码路径。</td>
+          </tr>
+          <tr>
+            <td><code>include/asr_offline_record_sample.h</code></td>
+            <td>声明讯飞/厂家离线识别封装接口。</td>
+            <td>实现主要在二进制库中，不是完整源码。</td>
+          </tr>
+          <tr>
+            <td><code>include/record_param.h</code></td>
+            <td>录音参数：<code>S16_LE</code>、单通道、<code>16000Hz</code>。</td>
+            <td><code>save_pcm_local=true</code> 会把服务录到 <code>audio/vvui_deno.pcm</code>。</td>
+          </tr>
+          <tr>
+            <td><code>config/call.bnf</code></td>
+            <td>当前离线命令词语法。</td>
+            <td>新增/删除指令主要改这里；建议改成显式短命令列表，减少不自然组合。</td>
+          </tr>
+          <tr>
+            <td><code>config/msc/res/asr/common.jet</code></td>
+            <td>讯飞离线命令词资源，当前大小约 9.8MB。</td>
+            <td>当前源码树与 install 树 SHA-256 一致：<code>001826fa...</code>。</td>
+          </tr>
+          <tr>
+            <td><code>config/msc/res/asr/GrmBuilld/</code></td>
+            <td>语法网络构建缓存，包含 <code>call.g</code>、<code>call_16K</code> 等。</td>
+            <td>换 <code>common.jet</code> 或大改 BNF 后可以删除，让 SDK 重新构建。</td>
+          </tr>
+          <tr>
+            <td><code>lib/x64/libmsc.so</code><br><code>lib/x64/liboffline_record_lib.so</code></td>
+            <td>讯飞 MSC 与厂家边录边识别/VAD 封装库。</td>
+            <td>当前 x64 WSL 使用这些库；迁移 ARM64 主控时要换 <code>lib/arm64</code>。</td>
+          </tr>
+          <tr>
+            <td><code>wheeltec_mic_msg/srv/GetOfflineResult.srv</code></td>
+            <td>service 请求/响应定义。</td>
+            <td>改接口字段需要重新编译消息包与主包。</td>
+          </tr>
+          <tr>
+            <td><code>m260c_offline_dev/scripts/m260c_audio_recover.sh</code></td>
+            <td>恢复 WSL 音频端点和清理可见占用进程。</td>
+            <td>遇到 <code>Device or resource busy</code> 或声卡丢失先运行它。</td>
+          </tr>
+          <tr>
+            <td><code>m260c_offline_dev/scripts/record_bnf_command_samples.sh</code></td>
+            <td>批量录制本人命令词 WAV。</td>
+            <td>样本用于测试验证，不是给当前引擎训练。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>当前语法</h2>
+      <p>当前 <code>call.bnf</code> 的结构是：</p>
+      <pre><code>&lt;callstart&gt;:(小车|关闭|打开|开始)&lt;choose&gt;;
+&lt;choose&gt;:&lt;action&gt;|&lt;navigation&gt;|&lt;turn&gt;|&lt;follow&gt;;
+&lt;action&gt;:前进|后退|停|过来|休眠|自主建图|导航;
+&lt;navigation&gt;:去(I|J|K|O|P|Q)点;
+&lt;turn&gt;:(左|右)转;
+&lt;follow&gt;:雷达跟随;</code></pre>
+      <p>这会展开成 64 个理论可识别短语，其中“关闭前进”“打开停”这类组合并不适合真实控制。为了个人程序稳定，建议下一步把 BNF 改成显式指令清单，例如只保留“前进、后退、停止、左转、右转、去 I 点、打开雷达跟随、关闭雷达跟随”等真正会映射到动作的短语。</p>
+    </section>
+
+    <section class="card">
+      <h2>新增指令</h2>
+      <ol class="compact-list">
+        <li>先设计指令表：每条语音指令对应一个稳定内部命令 ID，例如 <code>小车前进 -&gt; drive_forward</code>。</li>
+        <li>编辑 <code>m260c_offline_dev/src/wheeltec_mic/wheeltec_mic_ros2/config/call.bnf</code>，加入短、清楚、互相差异大的命令词。</li>
+        <li>删除 <code>config/msc/res/asr/GrmBuilld</code> 缓存，让语法网络重新构建。</li>
+        <li>重启 <code>voice_control</code>；如果只改 BNF，当前硬编码源码路径下通常不需要重新编译，但改 <code>user_interface.h</code>、APPID 默认值、接口或 C++ 逻辑必须重新 <code>colcon build</code>。</li>
+        <li>在自己的控制程序中订阅 <code>/voice_words</code> 或调用 <code>/get_offline_result_srv</code>，不要直接把中文字符串散落在各处；用集中映射表做白名单。</li>
+      </ol>
+      <p>新增指令不需要准备训练录音。录音的价值是做验收：确认本人声音、距离、方向、噪声和同音/近音命令下的通过率。</p>
+    </section>
+
+    <section class="card">
+      <h2>录音数量</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>目标</th>
+            <th>建议数量</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>快速 sanity check</td>
+            <td>每条 3 遍</td>
+            <td>只判断录音链路、音量和文件命名是否正常。</td>
+          </tr>
+          <tr>
+            <td>当前个人开发验收</td>
+            <td>每条 5 到 10 遍</td>
+            <td>16 条核心“ 小车...”命令录 5 遍是 80 个 WAV；录 10 遍是 160 个 WAV。</td>
+          </tr>
+          <tr>
+            <td>完整 BNF 暴力覆盖</td>
+            <td>64 条 × 3 到 5 遍</td>
+            <td>会产生 192 到 320 个 WAV，其中不少短语不适合真实控制。只在清理语法前做全量盘点时使用。</td>
+          </tr>
+          <tr>
+            <td>负样本</td>
+            <td>10 到 20 段</td>
+            <td>录“你好”、闲聊、沉默、键盘声、环境噪声，用于确认服务不会误触发。</td>
+          </tr>
+          <tr>
+            <td>迁移/装车前验收</td>
+            <td>每条至少 10 遍，分距离和角度</td>
+            <td>近距离、1m、2m、不同方向、电机/风扇开启、扬声器播放时都要测。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>提高识别率</h2>
+      <ol class="compact-list">
+        <li>用 <code>time_per_order=5</code> 作为常规测试窗口，先不要用 1 到 3 秒判断质量。</li>
+        <li>在终端出现“开始一次语音识别”后再说话；太早说会被前端漏掉，太晚说会被 <code>time_per_order</code> 截断。</li>
+        <li>命令词保持短但不要过短。“小车停”比“停”好；若仍低置信，可以改成“小车停止”。</li>
+        <li>减少相似命令同时存在，例如“打开导航”“开始导航”“小车导航”容易让语法空间变大但动作含义不清。</li>
+        <li>先把 BNF 缩成真正要用的白名单，再逐步加命令。语法越松、组合越多，混淆风险越高。</li>
+        <li>固定说话方式：普通音量、离麦克风 0.5 到 1.5m、不要贴太近、不要拖长尾音。</li>
+        <li>确认 UAC 音频没有削波或过低。资料明确提示麦克风音量过大或过小都会影响识别成功率。</li>
+        <li>如果后续桥接 CH9102，优先测试唤醒/手动唤醒后的波束方向。资料说明唤醒角度对准声源、在“正在录音”时说话会提升识别效率。</li>
+        <li>记录每次失败的原始候选词和置信度。当前代码已显示低置信度候选，便于判断是没听到、听错、还是阈值过高。</li>
+        <li>区分错误类型：<code>no_valid_sound</code> 是没有有效语音结果；<code>low_confidence</code> 是有候选词但低于阈值；启动阶段 <code>11212</code> 是资源/授权问题。</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>两个常见失败</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>失败</th>
+            <th>最可能原因</th>
+            <th>下一步</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>no_valid_sound error</code></td>
+            <td>录音窗口内 VAD 没判定出有效人声；说话时机不对；音量太低；设备未真正采集；命令太短或噪声太大。</td>
+            <td>先用 <code>arecord</code> 录 3 秒检查波形和音量；service 用 5 秒；看到开始提示后再说完整命令。</td>
+          </tr>
+          <tr>
+            <td><code>low_confidence error or 11212...</code></td>
+            <td>大多数情况下是候选词低于阈值。这个字符串是当前源码在低置信度分支写死的合并提示，不是真 11212。</td>
+            <td>看终端打印的候选词和置信度；临时用阈值 10 做通路验证；整理混淆矩阵后再决定是否改 BNF 或阈值。</td>
+          </tr>
+          <tr>
+            <td><code>真 11212</code></td>
+            <td>如果是真 11212，之前的环节就已经报错了。</td>
+            <td>但是也未必，没在这个阶段遇到过这种情况。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>录本人语料</h2>
+      <p>已新增脚本 <code>m260c_offline_dev/scripts/record_bnf_command_samples.sh</code>。它直接用当前 M260C UAC 录音设备保存 WAV，并生成 <code>manifest.tsv</code>。这些录音不是训练数据，而是后续做可重复测试、人工听音、统计识别率和开发文件输入测试夹具的材料。</p>
+      <p>先确认设备可用：</p>
+      <pre><code>cd ~/ros
+m260c_offline_dev/scripts/m260c_audio_recover.sh
+arecord -l</code></pre>
+      <p>录核心 16 条“ 小车...”命令，每条 5 遍：</p>
+      <pre><code>cd ~/ros
+m260c_offline_dev/scripts/record_bnf_command_samples.sh \
+  --mode core \
+  --repeats 5 \
+  --duration 3 \
+  --device hw:0,0</code></pre>
+      <p>如果你坚持按当前 BNF 全量展开 64 条，每条 3 遍：</p>
+      <pre><code>cd ~/ros
+m260c_offline_dev/scripts/record_bnf_command_samples.sh \
+  --mode all-bnf \
+  --repeats 3 \
+  --duration 3 \
+  --device hw:0,0</code></pre>
+      <p>输出目录形如 <code>m260c_offline_dev/recordings/command_samples/20260702_153000_core/</code>。每个 WAV 文件名使用编号，真实短语、重复次数和路径写在同目录 <code>manifest.tsv</code> 里。</p>
+    </section>
+
+    <section class="card">
+      <h2>下一步建议</h2>
+      <ol class="compact-list">
+        <li>先录 <code>--mode core --repeats 5</code>，不要先录 64 条全量 BNF。</li>
+        <li>把当前 BNF 改成更干净的显式指令表，避免“关闭前进”这类组合。</li>
+        <li>继续用 <code>offline_file_recognize</code> 跑本人录音样本，把结果汇总成混淆矩阵；这比通过扬声器播放再让麦克风听更适合回归测试。</li>
+        <li>等 CH9102 串口接入 WSL 后，再测试唤醒角度、手动唤醒和波束方向对识别率的影响。</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

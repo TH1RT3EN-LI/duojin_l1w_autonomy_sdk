@@ -1,0 +1,36 @@
+<svg width="24" height="24" viewBox="0 0 24 24"
+     fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gaugeGradient" x1="3" y1="4" x2="21" y2="20"
+                    gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE"/>
+      <stop offset=".36" stop-color="#4F8CFF"/>
+      <stop offset=".7" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#FF6B9A"/>
+    </linearGradient>
+    <linearGradient id="needleGradient" x1="10" y1="18" x2="16" y2="7"
+                    gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF5FA2"/>
+      <stop offset=".55" stop-color="#A855F7"/>
+      <stop offset="1" stop-color="#4F8CFF"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 2
+           C6.477 2 2 6.477 2 12
+           C2 17.523 6.477 22 12 22
+           C17.523 22 22 17.523 22 12
+           C22 6.477 17.523 2 12 2ZM12 4.2
+           C16.308 4.2 19.8 7.692 19.8 12
+           C19.8 13.248 19.507 14.427 18.986 15.476
+           H15.25C15.25 17.261 13.798 18.7 12 18.7
+           C10.202 18.7 8.75 17.261 8.75 15.476H5.014
+           C4.493 14.427 4.2 13.248 4.2 12
+           C4.2 7.692 7.692 4.2 12 4.2Z"
+        fill="url(#gaugeGradient)" fill-rule="evenodd"/>
+  <path d="M12 15.8
+           C11.015 15.8 10.216 15.093 10.216 14.221
+           C10.216 13.604 10.691 12.979 11.05 12.46
+           L15.745 6.818C16.08 6.416 16.714 6.755 16.58 7.265
+           L14.66 14.536C14.365 15.295 13.411 15.8 12 15.8Z"
+        fill="url(#needleGradient)"/>
+</svg>

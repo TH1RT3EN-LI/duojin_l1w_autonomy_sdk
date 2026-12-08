@@ -40,8 +40,9 @@ Item {
             border.color: RemoteTheme.outline
             clip: true
 
-            MapViewport {
+            ThemedMapViewport {
                 id: mapView
+                objectName: "legacyNavigationMap"
                 anchors.fill: parent
                 anchors.margins: 2
                 pointStride: root.remote.geometryPointStride
@@ -92,7 +93,7 @@ Item {
                             : root.remote.cloudAgeMs < 0
                               || root.remote.cloudAgeMs >= 1500
                               ? qsTr("正在等待实时雷达…")
-                              : qsTr("导航 · %1").arg(root.remote.navigationState)
+                              : qsTr("导航：%1").arg(root.remote.navigationState)
                     color: root.navigationReady
                            ? RemoteTheme.success : RemoteTheme.textMuted
                     font.pixelSize: 15

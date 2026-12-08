@@ -6,135 +6,121 @@ import DuoJin.L1W.Remote
 Rectangle {
     id: root
 
-    required property url source
+    property url hardwareSource: source
+    readonly property bool hasVideo: mjpegSource ? mjpegVideo.hasFrame : rtspSource ? rtspVideo.hasFrame
+                                     : media.item !== null && media.item.hasVideo && media.item.playbackState === MediaPlayer.PlayingState
+    readonly property bool loading: running && String(source).length > 0 && !hasVideo && visibleError.length === 0
+    readonly property string backend: backendFor(source)
+    readonly property bool mjpegSource: backend === "mjpeg"
+    property bool showErrorOverlay: true
+    property bool showLoadingIndicator: true
+    readonly property bool rtspSource: backend === "rtsp"
     property bool running: false
-    property string playbackError
-    readonly property bool mjpegSource: {
-        const value = String(root.source).toLowerCase()
-        return (value.startsWith("http://") || value.startsWith("https://"))
-               && value.indexOf(".mjpg") >= 0
-    }
-    readonly property bool rtspSource: String(root.source).toLowerCase().startsWith("rtsp://")
-    readonly property bool hasVideo: mjpegSource
-                                     ? mjpegVideo.hasFrame
-                                     : rtspSource
-                                       ? rtspVideo.hasFrame
-                                     : player.hasVideo
-                                       && player.playbackState === MediaPlayer.PlayingState
-    readonly property string visibleError: mjpegSource
-                                             ? mjpegVideo.errorString
-                                             : rtspSource
-                                               ? rtspVideo.errorString
-                                             : playbackError
-    readonly property bool loading: running
-                                    && String(source).length > 0
-                                    && !hasVideo
-                                    && visibleError.length === 0
+    required property url source
+    readonly property string visibleError: mjpegSource ? mjpegVideo.errorString : rtspSource ? rtspVideo.errorString
+                                           : media.item ? media.item.errorString : ""
 
-    color: RemoteTheme.videoBackground
-    radius: 28
+    function backendFor(url) {
+        const value = String(url).toLowerCase()
+        if (value.startsWith("rtsp://")) return "rtsp"
+        if ((value.startsWith("http://") || value.startsWith("https://")) && value.includes(".mjpg")) return "mjpeg"
+        return value.length ? "media" : ""
+    }
+
+    border.width: 0
     clip: true
-    border.color: RemoteTheme.outline
-    border.width: 1
+    color: RemoteTheme.videoBackground
+    radius: 0
 
-    function updatePlayback() {
-        if (root.mjpegSource || root.rtspSource) {
-            player.stop()
-            player.source = ""
-        } else if (root.running && String(root.source).length > 0) {
-            root.playbackError = ""
-            player.source = root.source
-            player.play()
-        } else {
-            player.stop()
-            player.source = ""
+    Loader {
+        id: media
+        // Derive each player's URL from the same source snapshot. QML can
+        // deliver source and running notifications in either order.
+        readonly property url mediaUrl: root.running && root.backendFor(root.source) === "media" ? root.source : ""
+        active: String(mediaUrl).length > 0
+        sourceComponent: MediaPlayer {
+            autoPlay: true
+            source: media.mediaUrl
+            videoOutput: videoOutput
         }
     }
-
-    onRunningChanged: updatePlayback()
-    onSourceChanged: {
-        playbackError = ""
-        player.source = root.mjpegSource || root.rtspSource ? "" : root.source
-        updatePlayback()
-    }
-
-    MediaPlayer {
-        id: player
-        source: ""
-        videoOutput: videoOutput
-        onErrorOccurred: (error, errorString) => root.playbackError = errorString
-        onPlaybackStateChanged: {
-            if (playbackState === MediaPlayer.PlayingState)
-                root.playbackError = ""
-        }
-    }
-
     Item {
         id: videoContent
+
         anchors.fill: parent
 
         VideoOutput {
             id: videoOutput
-            anchors.fill: parent
-            anchors.margins: 2
-            fillMode: VideoOutput.PreserveAspectFit
-            visible: !root.mjpegSource
-                     && !root.rtspSource
-        }
 
+            anchors.fill: parent
+            fillMode: VideoOutput.PreserveAspectFit
+            visible: !root.mjpegSource && !root.rtspSource
+        }
+        VideoOutput {
+            id: hardwareVideo
+
+            anchors.fill: parent
+            fillMode: VideoOutput.PreserveAspectFit
+            visible: root.rtspSource && rtspVideo.hardwareActive
+        }
         RtspStreamItem {
             id: rtspVideo
-            anchors.fill: parent
-            anchors.margins: 2
-            source: root.source
-            running: root.running && root.rtspSource
-            visible: root.rtspSource
-        }
 
+            anchors.fill: parent
+            hardwareSource: root.hardwareSource
+            running: root.running && root.rtspSource
+            source: root.backendFor(root.source) === "rtsp" ? root.source : ""
+            videoSink: hardwareVideo.videoSink
+            visible: root.rtspSource && !hardwareActive
+        }
         MjpegStreamItem {
             id: mjpegVideo
+
             anchors.fill: parent
-            anchors.margins: 2
-            source: root.source
             running: root.running && root.mjpegSource
+            source: root.backendFor(root.source) === "mjpeg" ? root.source : ""
             visible: root.mjpegSource
         }
     }
-
     Image {
-        z: 2
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.rightMargin: 28
-        anchors.bottomMargin: 24
-        width: Math.min(parent.width * 0.62, 520)
-        height: width
-        source: "assets/branding/app-logo.png"
-        sourceSize: Qt.size(512, 512)
-        fillMode: Image.PreserveAspectFit
-        opacity: 0.32
-        visible: !root.hasVideo
+        anchors.centerIn: parent
         asynchronous: true
+        fillMode: Image.PreserveAspectFit
+        height: width * 347 / 1658
+        opacity: 0.08
+        source: "assets/branding/duojin-logo-light.svg"
+        sourceSize: Qt.size(1040, 218)
+        visible: !root.hasVideo
+        width: Math.min(parent.width * 0.62, 520)
+        z: 2
     }
-
     Item {
         id: loadingSpinner
 
-        z: 4
-        anchors.centerIn: parent
-        width: 62
-        height: 62
-        visible: root.loading
         Accessible.ignored: true
+        anchors.centerIn: parent
+        height: 62
+        visible: root.showLoadingIndicator && root.loading
+        width: 62
+        z: 4
+
+        RotationAnimator on rotation {
+            duration: PilotPreferences.reduceMotion ? 0 : 820
+            from: 0
+            loops: Animation.Infinite
+            running: loadingSpinner.visible && !PilotPreferences.reduceMotion
+            to: 360
+        }
 
         Shape {
             anchors.fill: parent
 
             ShapePath {
+                capStyle: ShapePath.RoundCap
+                fillColor: "transparent"
                 strokeColor: "#42FFFFFF"
                 strokeWidth: 4
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
+
                 PathAngleArc {
                     centerX: loadingSpinner.width / 2
                     centerY: loadingSpinner.height / 2
@@ -144,12 +130,12 @@ Rectangle {
                     sweepAngle: 360
                 }
             }
-
             ShapePath {
-                strokeColor: RemoteTheme.primary
-                strokeWidth: 5
-                fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
+                fillColor: "transparent"
+                strokeColor: RemoteTheme.videoAccent
+                strokeWidth: 5
+
                 PathAngleArc {
                     centerX: loadingSpinner.width / 2
                     centerY: loadingSpinner.height / 2
@@ -160,125 +146,133 @@ Rectangle {
                 }
             }
         }
-
-        RotationAnimator on rotation {
-            from: 0
-            to: 360
-            duration: 820
-            loops: Animation.Infinite
-            running: loadingSpinner.visible
-        }
     }
-
     Rectangle {
-        z: 3
         anchors.centerIn: parent
-        width: Math.min(parent.width - 64, 620)
-        height: errorText.implicitHeight + 32
-        visible: root.visibleError.length > 0 && !root.hasVideo
-        radius: 18
-        color: "#D9FFFFFF"
         border.color: RemoteTheme.warning
         border.width: 1
+        color: RemoteTheme.overlay
+        height: errorText.implicitHeight + 32
+        radius: 8
+        visible: root.showErrorOverlay && root.visibleError.length > 0 && !root.hasVideo
+        width: Math.min(parent.width - 64, 620)
+        z: 3
 
         Text {
             id: errorText
+
             anchors.fill: parent
             anchors.margins: 16
-            text: qsTr("视频连接失败\n%1").arg(root.visibleError)
-            textFormat: Text.PlainText
             color: RemoteTheme.textPrimary
             font.pixelSize: 17
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
+            text: qsTr("视频连接失败\n%1").arg(root.visibleError)
+            textFormat: Text.PlainText
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.Wrap
         }
     }
-
-    Rectangle {
-        z: 6
-        anchors.fill: parent
-        radius: root.radius
-        color: "transparent"
-        border.color: RemoteTheme.outline
-        border.width: 1
-    }
-
     Shape {
         id: cornerMask
 
         readonly property real curve: 0.55228475
-        z: 5
+
         anchors.fill: parent
+        visible: root.radius > 0
+        z: 5
 
         ShapePath {
             fillColor: RemoteTheme.background
-            strokeColor: "transparent"
             startX: 0
             startY: root.radius
-            PathLine { x: 0; y: 0 }
-            PathLine { x: root.radius; y: 0 }
-            PathCubic {
+            strokeColor: "transparent"
+
+            PathLine {
                 x: 0
-                y: root.radius
+                y: 0
+            }
+            PathLine {
+                x: root.radius
+                y: 0
+            }
+            PathCubic {
                 control1X: root.radius * (1 - cornerMask.curve)
                 control1Y: 0
                 control2X: 0
                 control2Y: root.radius * (1 - cornerMask.curve)
+                x: 0
+                y: root.radius
             }
         }
-
         ShapePath {
             fillColor: RemoteTheme.background
-            strokeColor: "transparent"
             startX: cornerMask.width - root.radius
             startY: 0
-            PathLine { x: cornerMask.width; y: 0 }
-            PathLine { x: cornerMask.width; y: root.radius }
-            PathCubic {
-                x: cornerMask.width - root.radius
+            strokeColor: "transparent"
+
+            PathLine {
+                x: cornerMask.width
                 y: 0
+            }
+            PathLine {
+                x: cornerMask.width
+                y: root.radius
+            }
+            PathCubic {
                 control1X: cornerMask.width
                 control1Y: root.radius * (1 - cornerMask.curve)
                 control2X: cornerMask.width - root.radius * (1 - cornerMask.curve)
                 control2Y: 0
+                x: cornerMask.width - root.radius
+                y: 0
             }
         }
-
         ShapePath {
             fillColor: RemoteTheme.background
-            strokeColor: "transparent"
             startX: cornerMask.width
             startY: cornerMask.height - root.radius
-            PathLine { x: cornerMask.width; y: cornerMask.height }
-            PathLine { x: cornerMask.width - root.radius; y: cornerMask.height }
-            PathCubic {
+            strokeColor: "transparent"
+
+            PathLine {
                 x: cornerMask.width
-                y: cornerMask.height - root.radius
+                y: cornerMask.height
+            }
+            PathLine {
+                x: cornerMask.width - root.radius
+                y: cornerMask.height
+            }
+            PathCubic {
                 control1X: cornerMask.width - root.radius * (1 - cornerMask.curve)
                 control1Y: cornerMask.height
                 control2X: cornerMask.width
                 control2Y: cornerMask.height - root.radius * (1 - cornerMask.curve)
+                x: cornerMask.width
+                y: cornerMask.height - root.radius
             }
         }
-
         ShapePath {
             fillColor: RemoteTheme.background
-            strokeColor: "transparent"
             startX: root.radius
             startY: cornerMask.height
-            PathLine { x: 0; y: cornerMask.height }
-            PathLine { x: 0; y: cornerMask.height - root.radius }
-            PathCubic {
-                x: root.radius
+            strokeColor: "transparent"
+
+            PathLine {
+                x: 0
                 y: cornerMask.height
+            }
+            PathLine {
+                x: 0
+                y: cornerMask.height - root.radius
+            }
+            PathCubic {
                 control1X: 0
                 control1Y: cornerMask.height - root.radius * (1 - cornerMask.curve)
                 control2X: root.radius * (1 - cornerMask.curve)
                 control2Y: cornerMask.height
+                x: root.radius
+                y: cornerMask.height
             }
         }
     }
-
 }

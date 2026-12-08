@@ -4,9 +4,9 @@
 #include "robot_runtime.h"
 #include "program_supervisor.h"
 #include "workflow_bridge.h"
-#include "valve_relay.h"
 
 #include <csignal>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 
@@ -26,16 +26,16 @@ int main(int argc, char **argv)
 {
     try {
         const auto config = duojin::remote::parseGatewayConfig(argc, argv);
-        duojin::remote::CommandArbiter arbiter;
+        const char *stopStateFile = std::getenv("DUOJIN_STOP_STATE_FILE");
+        duojin::remote::CommandArbiter arbiter(stopStateFile ? stopStateFile : "");
         duojin::remote::RobotRuntime runtime(arbiter, config);
         duojin::remote::ProgramSupervisor programs(
             config.programCatalog,
             [&runtime](bool enabled) { return runtime.setSdkEnabled(enabled); });
         duojin::remote::WorkflowBridge workflow(
             config.workflowBridgeAddress, config.workflowBridgePort);
-        duojin::remote::ValveRelay valveRelay(config);
         duojin::remote::ControlServer server(
-            arbiter, runtime, programs, workflow, valveRelay, config);
+            arbiter, runtime, programs, workflow, config);
         activeServer = &server;
         std::signal(SIGINT, handleSignal);
         std::signal(SIGTERM, handleSignal);

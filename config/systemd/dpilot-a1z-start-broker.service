@@ -1,0 +1,15 @@
+[Unit]
+Description=DPilot A1Z connection detection and manual startup broker
+After=network.target
+
+[Service]
+Type=simple
+User=firefly
+Group=firefly
+UMask=0077
+ExecStart=/usr/bin/python3 /home/firefly/a1z-handover/dpilot_a1z_start_broker.py --socket /home/firefly/a1z-handover/run/start.sock
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

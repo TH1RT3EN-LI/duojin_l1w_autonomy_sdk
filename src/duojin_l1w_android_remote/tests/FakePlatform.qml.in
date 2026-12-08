@@ -1,0 +1,43 @@
+import QtQuick
+QtObject {
+    property bool gamepadConnected: true
+    property bool gamepadInputLocked: false
+    property bool jogShoulderBound: false
+    function setJogShoulder(enabled, left) { jogShoulderBound = enabled }
+    signal jogShoulderChanged(bool down)
+    property int armChords: 0
+    signal armChordRequested(bool stop)
+    property string shoulderAShortcut: ""
+    signal shoulderARequested()
+    property int sampleInvalidations: 0
+    property bool batchingSample: false
+    function invalidateGamepadSamples() { sampleInvalidations++ }
+    function setGamepadInputLocked(value) { gamepadInputLocked = value }
+    property bool wifiConnected: true
+    property int wifiRssi: -65
+    property int wifiSignalPercent: 72
+    property string hotspotStatus: ""
+    function configureDogHotspot() {}
+    property string wifiSsid: "Offline UI Test"
+    property real leftStickX: 0
+    property real leftStickY: 0
+    property real rightStickX: 0
+    property real rightStickY: 0
+    signal gamepadChanged()
+    signal gamepadSample()
+    signal gamepadInputInvalidated()
+    function sample() { gamepadChanged(); gamepadSample() }
+    function sampleAxes(x, y, rx, ry) {
+        batchingSample = true
+        leftStickX = x; leftStickY = y; rightStickX = rx; rightStickY = ry
+        batchingSample = false
+        sample()
+    }
+    signal navigationStepRequested(int direction)
+    signal navigationDrawerStepRequested(int direction)
+    onLeftStickXChanged: { if (!batchingSample) gamepadChanged() }
+    onLeftStickYChanged: { if (!batchingSample) gamepadChanged() }
+    onRightStickXChanged: { if (!batchingSample) gamepadChanged() }
+    onRightStickYChanged: { if (!batchingSample) gamepadChanged() }
+    onGamepadConnectedChanged: gamepadChanged()
+}

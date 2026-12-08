@@ -4,6 +4,18 @@
 #include <QFile>
 #include <QPainter>
 #include <QPainterPath>
+#include <QQuickFramebufferObject>
+#include <QQuickWindow>
+#include <QQuickOpenGLUtils>
+#include <memory>
+#include <vector>
+#include <QSGRendererInterface>
+#include <QOpenGLFramebufferObject>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLFunctions>
+#include <QOpenGLBuffer>
+#include <QOpenGLVertexArrayObject>
+#include <QPointer>
 #include <QPolygonF>
 #include <QTransform>
 #include <QtMath>
@@ -85,6 +97,248 @@ const QVector<PawMeshPart> &pawMeshParts()
 
 } // namespace
 
+struct RobotRenderSnapshot {
+    QMatrix4x4 camera;
+    double x = 0, y = 0, yaw = 0, roll = 0, pitch = 0;
+    std::array<double, 16> joints{};
+};
+
+class RobotMeshViewport : public QQuickFramebufferObject
+{
+public:
+    explicit RobotMeshViewport(MapViewport *parent) : QQuickFramebufferObject(parent) {
+        setMirrorVertically(true);
+        setVisible(false);
+    }
+    Renderer *createRenderer() const override;
+
+    RobotRenderSnapshot snapshot() const {
+        auto *p = static_cast<MapViewport *>(parentItem());
+        p->prepareProjection();
+        RobotRenderSnapshot s;
+        s.x = p->m_robotX; s.y = p->m_robotY; s.yaw = p->m_robotYaw;
+        s.roll = std::clamp(p->m_robotRoll, -1.2, 1.2);
+        s.pitch = std::clamp(p->m_robotPitch, -1.2, 1.2);
+        s.joints = {0.181722,0.775244,-2.723,0, 0.488695,0.826024,-2.722996,0,
+                    0.181645,0.781057,-2.722997,0, 0.488700,0.831875,-2.722993,0};
+        if (p->m_robotJoints.size() == 16) {
+            for (int i = 0; i < 16; ++i) {
+                double v = p->m_robotJoints[i].toDouble();
+                if (std::isfinite(v) && std::abs(v) < 8) s.joints[i] = v;
+            }
+        }
+        const double yaw = qDegreesToRadians(p->m_viewYaw);
+        const double pitch = qDegreesToRadians(p->m_viewPitch);
+        const double cy = std::cos(yaw), sy = std::sin(yaw);
+        const double cp = std::cos(pitch), sp = std::sin(pitch);
+        const double sx = 2 * p->m_viewScale / std::max(1.0, p->width());
+        const double syScale = 2 * p->m_viewScale / std::max(1.0, p->height());
+        const auto center = p->m_worldCenter;
+        // Exact orthographic projection used by projectPoint().
+        s.camera.setToIdentity();
+        s.camera(0,0) = sx*cy; s.camera(0,1) = -sx*sy; s.camera(0,2) = 0;
+        s.camera(0,3) = 2*p->m_panX/std::max(1.0,p->width()) - sx*(cy*center.x()-sy*center.y());
+        s.camera(1,0) = syScale*cp*sy; s.camera(1,1) = syScale*cp*cy; s.camera(1,2) = syScale*sp;
+        s.camera(1,3) = -2*p->m_panY/std::max(1.0,p->height()) - syScale*(cp*(sy*center.x()+cy*center.y())+sp*center.z());
+        // Relative to robot position to keep depth precision independent of map extent.
+        s.camera(2,0) = .1*sp*sy; s.camera(2,1) = .1*sp*cy; s.camera(2,2) = -.1*cp;
+        s.camera(2,3) = -.1*sp*(sy*s.x+cy*s.y);
+        return s;
+    }
+    void failed() {
+        auto *p = static_cast<MapViewport *>(parentItem());
+        if (!p) return;
+        p->m_gpuRobotEnabled = false;
+        setVisible(false);
+        p->update();
+    }
+};
+
+namespace {
+struct GpuVertex { float x,y,z,nx,ny,nz; };
+class RobotGpuRenderer : public QQuickFramebufferObject::Renderer, protected QOpenGLFunctions
+{
+    struct Part {
+        QByteArray name;
+        QColor color;
+        std::unique_ptr<QOpenGLBuffer> buffer;
+        int count = 0;
+    };
+    RobotRenderSnapshot state;
+    QPointer<RobotMeshViewport> item;
+    std::vector<Part> parts;
+    std::unique_ptr<QOpenGLShaderProgram> program;
+    bool initialized = false, broken = false;
+public:
+    QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override {
+        QOpenGLFramebufferObjectFormat format;
+        format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
+        auto *fbo = new QOpenGLFramebufferObject(size, format);
+        if (!fbo->isValid()) fail();
+        return fbo;
+    }
+    void synchronize(QQuickFramebufferObject *source) override {
+        auto *robot = static_cast<RobotMeshViewport *>(source);
+        item = robot;
+        if (broken) {
+            QMetaObject::invokeMethod(robot, [p=item] { if (p) p->failed(); }, Qt::QueuedConnection);
+            return;
+        }
+        state = robot->snapshot();
+    }
+    void render() override {
+        QQuickOpenGLUtils::resetOpenGLState();
+        initializeOpenGLFunctions();
+        if (!initialized && !broken) init();
+        // resetOpenGLState also unbinds the framebuffer. Restore our target
+        // before clearing or drawing; framebuffer 0 belongs to the window.
+        if (!framebufferObject() || !framebufferObject()->bind()) {
+            fail();
+            QQuickOpenGLUtils::resetOpenGLState();
+            return;
+        }
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glClearDepthf(1.0f);
+        glDepthRangef(0.0f, 1.0f);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        glViewport(0, 0, framebufferObject()->width(), framebufferObject()->height());
+        glDisable(GL_BLEND);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+        glClearColor(0,0,0,0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        if (broken) {
+            QQuickOpenGLUtils::resetOpenGLState();
+            return;
+        }
+        program->bind();
+        const auto rotateX = [](QVector3D p, double a) {
+            return QVector3D(p.x(), std::cos(a)*p.y()-std::sin(a)*p.z(), std::sin(a)*p.y()+std::cos(a)*p.z());
+        };
+        const auto rotateY = [](QVector3D p, double a) {
+            return QVector3D(std::cos(a)*p.x()+std::sin(a)*p.z(), p.y(), -std::sin(a)*p.x()+std::cos(a)*p.z());
+        };
+        const auto rotateBody = [&](QVector3D p) {
+            p=rotateX(p,state.roll); p=rotateY(p,state.pitch);
+            return QVector3D(std::cos(state.yaw)*p.x()-std::sin(state.yaw)*p.y(),
+                             std::sin(state.yaw)*p.x()+std::cos(state.yaw)*p.y(),p.z());
+        };
+        constexpr std::array<double,4> bx={.17449,.17449,-.17449,-.17449};
+        constexpr std::array<double,4> by={-.062,.062,-.062,.062};
+        constexpr std::array<double,4> hy={-.097399,.097412,-.0974,.097412};
+        constexpr std::array<double,4> wy={-.0425,.0425,-.0425,.0425};
+        double lowest = std::numeric_limits<double>::max();
+        for (int i=0;i<4;++i) {
+            auto a=state.joints[i*4], h=state.joints[i*4+1], k=state.joints[i*4+2];
+            QVector3D wheel = QVector3D(bx[i],by[i],0) + rotateX(QVector3D(0,hy[i],0),a)
+                + rotateX(rotateY(QVector3D(0,0,-.2),h),a)
+                + rotateX(rotateY(QVector3D(0,0,-.218999),h+k),a)
+                + rotateX(QVector3D(0,wy[i],0),a);
+            lowest = std::min(lowest, double(rotateBody(wheel).z())-.07993);
+        }
+        QMatrix4x4 body;
+        body.translate(state.x,state.y,-lowest);
+        body.rotate(qRadiansToDegrees(state.yaw),0,0,1);
+        body.rotate(qRadiansToDegrees(state.pitch),0,1,0);
+        body.rotate(qRadiansToDegrees(state.roll),1,0,0);
+        for (auto &part : parts) {
+            QMatrix4x4 model=body;
+            int leg=-1;
+            if (part.name.startsWith("FAR_")) leg=0;
+            else if (part.name.startsWith("FBL_")) leg=1;
+            else if (part.name.startsWith("RAR_")) leg=2;
+            else if (part.name.startsWith("RBL_")) leg=3;
+            if (leg>=0) {
+                const int o=leg*4;
+                model.translate(bx[leg],by[leg],0);
+                model.rotate(qRadiansToDegrees(state.joints[o]),1,0,0);
+                if (part.name.contains("HIP_LINK") || part.name.contains("KNEE_LINK") || part.name.contains("FOOT_LINK")) {
+                    model.translate(0,hy[leg],0); model.rotate(qRadiansToDegrees(state.joints[o+1]),0,1,0);
+                }
+                if (part.name.contains("KNEE_LINK") || part.name.contains("FOOT_LINK")) {
+                    model.translate(0,0,-.2); model.rotate(qRadiansToDegrees(state.joints[o+2]),0,1,0);
+                }
+                if (part.name.contains("FOOT_LINK")) {
+                    model.translate(0,0,-.218999); model.rotate(qRadiansToDegrees(state.joints[o+3]),0,1,0);
+                }
+            }
+            program->setUniformValue("mvp", state.camera * model);
+            program->setUniformValue("model", model);
+            program->setUniformValue("color", QVector4D(part.color.redF(),part.color.greenF(),part.color.blueF(),part.color.alphaF()));
+            part.buffer->bind();
+            program->enableAttributeArray(0); program->enableAttributeArray(1);
+            program->setAttributeBuffer(0, GL_FLOAT, offsetof(GpuVertex,x), 3, sizeof(GpuVertex));
+            program->setAttributeBuffer(1, GL_FLOAT, offsetof(GpuVertex,nx), 3, sizeof(GpuVertex));
+            glDrawArrays(GL_TRIANGLES,0,part.count);
+            part.buffer->release();
+        }
+        program->disableAttributeArray(0); program->disableAttributeArray(1);
+        program->release();
+        glDisable(GL_DEPTH_TEST);
+        QQuickOpenGLUtils::resetOpenGLState();
+    }
+private:
+    void init() {
+        initialized=true;
+        initializeOpenGLFunctions();
+        program=std::make_unique<QOpenGLShaderProgram>();
+        const char *vertex = R"(
+            attribute highp vec3 position;
+            attribute highp vec3 normal;
+            uniform highp mat4 mvp;
+            uniform highp mat4 model;
+            varying highp vec3 worldNormal;
+            void main() { gl_Position=mvp*vec4(position,1.0); worldNormal=vec3(model*vec4(normal,0.0)); }
+        )";
+        const char *fragment = R"(
+            varying highp vec3 worldNormal;
+            uniform lowp vec4 color;
+            void main() {
+                highp vec3 n=normalize(worldNormal);
+                highp float light=.48+.52*abs(dot(n,normalize(vec3(.32,-.44,.84))));
+                gl_FragColor=vec4(color.rgb*light,color.a);
+            }
+        )";
+        if (!program->addShaderFromSourceCode(QOpenGLShader::Vertex,vertex)
+            || !program->addShaderFromSourceCode(QOpenGLShader::Fragment,fragment)) { fail(); return; }
+        program->bindAttributeLocation("position",0); program->bindAttributeLocation("normal",1);
+        if (!program->link()) { fail(); return; }
+        for (const auto &source : pawMeshParts()) {
+            std::vector<GpuVertex> vertices;
+            vertices.reserve(source.triangles.size()*3);
+            for (const auto &t : source.triangles) {
+                const auto &a=source.vertices[t[0]], &b=source.vertices[t[1]], &c=source.vertices[t[2]];
+                QVector3D n=QVector3D::crossProduct(b-a,c-a).normalized();
+                for (const auto &v : {a,b,c}) vertices.push_back({v.x(),v.y(),v.z(),n.x(),n.y(),n.z()});
+            }
+            Part part; part.name=source.name; part.color=source.color; part.count=vertices.size();
+            part.buffer=std::make_unique<QOpenGLBuffer>(QOpenGLBuffer::VertexBuffer);
+            if (!part.buffer->create() || !part.buffer->bind()) { fail(); return; }
+            part.buffer->allocate(vertices.data(), int(vertices.size()*sizeof(GpuVertex)));
+            part.buffer->release(); parts.push_back(std::move(part));
+        }
+        if (parts.empty()) { fail(); return; }
+        qInfo("DPilot: OpenGL depth-buffered robot renderer active");
+    }
+    void fail() {
+        broken=true;
+        qWarning() << "DPilot: robot GPU renderer failed; using painter fallback:"
+                   << (program ? program->log() : QStringLiteral("framebuffer initialization failed"));
+        if (item) QMetaObject::invokeMethod(item, [p=item] { if (p) p->failed(); }, Qt::QueuedConnection);
+    }
+};
+} // namespace
+
+QQuickFramebufferObject::Renderer *RobotMeshViewport::createRenderer() const
+{
+    return new RobotGpuRenderer;
+}
+
 MapViewport::MapViewport(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
@@ -92,6 +346,41 @@ MapViewport::MapViewport(QQuickItem *parent)
     setOpaquePainting(true);
     setRenderTarget(QQuickPaintedItem::FramebufferObject);
     setPerformanceHint(QQuickPaintedItem::FastFBOResizing, true);
+    m_robotMeshViewport = new RobotMeshViewport(this);
+    m_robotMeshViewport->setSize(size());
+    connect(this, &QQuickItem::widthChanged, this, [this] { m_robotMeshViewport->setSize(size()); });
+    connect(this, &QQuickItem::heightChanged, this, [this] { m_robotMeshViewport->setSize(size()); });
+    const auto updateRobot = [this] { m_robotMeshViewport->update(); };
+    connect(this, &MapViewport::mapChanged, this, updateRobot);
+    connect(this, &MapViewport::geometryChanged, this, updateRobot);
+    connect(this, &MapViewport::poseChanged, this, updateRobot);
+    connect(this, &MapViewport::goalChanged, this, updateRobot);
+    connect(this, &MapViewport::viewChanged, this, updateRobot);
+    const auto attachWindow = [this](QQuickWindow *w) {
+        if (!w) {
+            m_gpuRobotEnabled = false;
+            m_robotMeshViewport->setVisible(false);
+            return;
+        }
+        connect(w, &QQuickWindow::sceneGraphInitialized, this, [this, w] {
+            if (window() != w) return;
+            m_gpuRobotEnabled = w->rendererInterface()->graphicsApi() == QSGRendererInterface::OpenGL;
+            m_robotMeshViewport->setVisible(m_gpuRobotEnabled);
+            update();
+        }, Qt::QueuedConnection);
+        connect(w, &QQuickWindow::sceneGraphInvalidated, this, [this, w] {
+            if (window() != w) return;
+            m_gpuRobotEnabled = false;
+            m_robotMeshViewport->setVisible(false);
+            update();
+        }, Qt::QueuedConnection);
+        if (w->isSceneGraphInitialized()) {
+            m_gpuRobotEnabled = w->rendererInterface()->graphicsApi() == QSGRendererInterface::OpenGL;
+            m_robotMeshViewport->setVisible(m_gpuRobotEnabled);
+        }
+    };
+    connect(this, &QQuickItem::windowChanged, this, attachWindow);
+    if (window()) attachWindow(window());
 }
 
 QVector<QVector3D> MapViewport::decodeCloud(const QVariantList &values, int stride)
@@ -122,9 +411,8 @@ QVector<QPointF> MapViewport::decodePath(const QVariantList &values)
     return output;
 }
 
-void MapViewport::paint(QPainter *painter)
+void MapViewport::prepareProjection()
 {
-    painter->fillRect(boundingRect(), QColor("#09121B"));
     if (m_boundsDirty)
         updateBounds();
     const double availableWidth = std::max(1.0, width() - 36.0);
@@ -150,6 +438,13 @@ void MapViewport::paint(QPainter *painter)
                                       availableHeight / projectedHeight);
     m_viewScale = baseScale * m_zoom;
 
+}
+
+void MapViewport::paint(QPainter *painter)
+{
+    painter->fillRect(boundingRect(), m_mapBackground);
+    prepareProjection();
+
     painter->setRenderHint(QPainter::Antialiasing, !m_interactionActive);
     painter->setRenderHint(QPainter::SmoothPixmapTransform,
                            !m_interactionActive && !m_gridImage.isNull());
@@ -173,14 +468,18 @@ void MapViewport::paint(QPainter *painter)
     if (lastGridX - firstGridX < 200 && lastGridY - firstGridY < 200) {
         for (int index = firstGridX; index <= lastGridX; ++index) {
             const bool major = std::abs(index) % 5 == 0;
-            painter->setPen(QPen(QColor(104, 137, 158, major ? 38 : 18), 1.0));
+            QColor gridColor = m_mapGrid;
+            gridColor.setAlphaF(gridColor.alphaF() * (major ? 38.0 : 18.0) / 255.0);
+            painter->setPen(QPen(gridColor, 1.0));
             const double x = index * gridStep;
             painter->drawLine(worldToView(QPointF(x, m_worldBounds.top())),
                               worldToView(QPointF(x, m_worldBounds.bottom())));
         }
         for (int index = firstGridY; index <= lastGridY; ++index) {
             const bool major = std::abs(index) % 5 == 0;
-            painter->setPen(QPen(QColor(104, 137, 158, major ? 38 : 18), 1.0));
+            QColor gridColor = m_mapGrid;
+            gridColor.setAlphaF(gridColor.alphaF() * (major ? 38.0 : 18.0) / 255.0);
+            painter->setPen(QPen(gridColor, 1.0));
             const double y = index * gridStep;
             painter->drawLine(worldToView(QPointF(m_worldBounds.left(), y)),
                               worldToView(QPointF(m_worldBounds.right(), y)));
@@ -255,15 +554,15 @@ void MapViewport::paint(QPainter *painter)
         m_decodedMapPoints, m_interactionActive ? 1200 : 0);
     const QPolygonF liveScreenPoints = projectedPoints(
         m_decodedLiveScan, m_interactionActive ? 450 : 0);
-    drawPoints(mapScreenPoints, QColor(126, 149, 166, 205), 2.2);
-    drawPoints(liveScreenPoints, QColor("#63F4DF"), 3.0);
+    drawPoints(mapScreenPoints, m_mapPoint, 2.2);
+    drawPoints(liveScreenPoints, m_mapScan, 3.0);
 
     if (m_decodedPath.size() > 1) {
         QPainterPath path;
         path.moveTo(worldToView(m_decodedPath.front()));
         for (qsizetype index = 1; index < m_decodedPath.size(); ++index)
             path.lineTo(worldToView(m_decodedPath[index]));
-        painter->setPen(QPen(QColor("#4AA3FF"), 2.5, Qt::SolidLine,
+        painter->setPen(QPen(m_mapPath, 2.5, Qt::SolidLine,
                              Qt::RoundCap, Qt::RoundJoin));
         painter->setBrush(Qt::NoBrush);
         painter->drawPath(path);
@@ -271,15 +570,17 @@ void MapViewport::paint(QPainter *painter)
 
     if (m_goalVisible) {
         const QPointF goal = worldToView(QPointF(m_goalX, m_goalY));
-        painter->setPen(QPen(QColor("#FFB454"), 3.0));
-        painter->setBrush(QColor("#33FFB454"));
+        painter->setPen(QPen(m_mapGoal, 3.0));
+        QColor goalFill = m_mapGoal;
+        goalFill.setAlphaF(goalFill.alphaF() * 0.2);
+        painter->setBrush(goalFill);
         painter->drawEllipse(goal, 10.0, 10.0);
         painter->drawLine(goal + QPointF(-14, 0), goal + QPointF(14, 0));
         painter->drawLine(goal + QPointF(0, -14), goal + QPointF(0, 14));
     }
 
-    // The robot uses the exact cloud projection, avoiding drift and a second
-    // Android 3D render pass while still showing its articulated 3D pose.
+    // The software fallback and GPU layer use the same map projection and
+    // articulated pose. Keep the contact shadow in the painted map layer.
     struct Primitive {
         double depth = 0.0;
         QPolygonF points;
@@ -387,6 +688,13 @@ void MapViewport::paint(QPainter *painter)
     }
     shadow.fill = QColor(0, 0, 0, 70);
     robotPrimitives.push_back(std::move(shadow));
+
+    if (m_gpuRobotEnabled) {
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(robotPrimitives.front().fill);
+        painter->drawPolygon(robotPrimitives.front().points);
+        return;
+    }
 
     const auto articulatedPoint = [&](const QByteArray &name, QVector3D point) {
         int leg = -1;
@@ -497,11 +805,11 @@ void MapViewport::rebuildGridImage()
         for (int x = 0; x < m_gridWidth; ++x) {
             const quint8 value = static_cast<quint8>(m_gridData.at(y * m_gridWidth + x));
             if (value == 255)
-                row[x] = qRgba(13, 23, 33, 205);
+                row[x] = qPremultiply(m_mapGridUnknown.rgba());
             else if (value >= 65)
-                row[x] = qRgba(111, 129, 145, 255);
+                row[x] = qPremultiply(m_mapGridOccupied.rgba());
             else
-                row[x] = qRgba(35, 49, 62, 210);
+                row[x] = qPremultiply(m_mapGridFree.rgba());
         }
     }
     update();
@@ -626,6 +934,23 @@ void MapViewport::resetView()
         if (Member == value) return; \
         Member = value; m_boundsDirty = true; emit Signal(); update(); \
     }
+
+#define PALETTE_SETTER(Name, Member, Refresh) \
+    void MapViewport::set##Name(const QColor &value) { \
+        if (Member == value) return; \
+        Member = value; emit paletteChanged(); Refresh; \
+    }
+PALETTE_SETTER(MapBackground, m_mapBackground, update())
+PALETTE_SETTER(MapGrid, m_mapGrid, update())
+PALETTE_SETTER(MapPoint, m_mapPoint, update())
+PALETTE_SETTER(MapScan, m_mapScan, update())
+PALETTE_SETTER(MapPath, m_mapPath, update())
+PALETTE_SETTER(MapGoal, m_mapGoal, update())
+PALETTE_SETTER(MapGridUnknown, m_mapGridUnknown, rebuildGridImage())
+PALETTE_SETTER(MapGridOccupied, m_mapGridOccupied, rebuildGridImage())
+PALETTE_SETTER(MapGridFree, m_mapGridFree, rebuildGridImage())
+
+#undef PALETTE_SETTER
 
 void MapViewport::setGridData(const QByteArray &value)
 {

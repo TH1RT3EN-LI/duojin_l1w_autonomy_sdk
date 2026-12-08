@@ -1,0 +1,15 @@
+[Unit]
+Description=DuoJin L1W RK monocular H.264 RTSP relay
+After=network.target
+
+[Service]
+Type=simple
+User=firefly
+Group=firefly
+ExecStart=/opt/duojin-l1w/mediamtx /etc/duojin-l1w-mono-rtsp.yml
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

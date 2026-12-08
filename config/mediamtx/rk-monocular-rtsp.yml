@@ -1,0 +1,18 @@
+# The RK camera publishes H.264 on localhost. Relay on demand without
+# transcoding so Android's RTSP client can use the platform decoder.
+logLevel: info
+rtsp: yes
+rtspAddress: :8555
+rtspTransports: [tcp]
+rtmp: no
+hls: no
+webrtc: no
+moq: no
+srt: no
+paths:
+  mono:
+    source: rtsp://127.0.0.1:8554/test
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 5s
+    rtspTransport: tcp

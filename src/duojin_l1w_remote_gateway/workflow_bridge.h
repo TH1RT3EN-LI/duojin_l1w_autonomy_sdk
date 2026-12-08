@@ -28,6 +28,7 @@ public:
     bool sendCommand(std::string message);
     bool sendCommandAfter(std::string message, std::uint64_t previousSession);
     std::vector<std::string> takeUpdates();
+    bool takeUpdateOverflow();
     std::vector<std::string> snapshots() const;
 
 private:
@@ -42,6 +43,12 @@ private:
         std::string message;
         std::uint64_t session = 0;
     };
+    struct PendingUpdate {
+        std::string type;
+        // Snapshot entries reference m_snapshots; other updates own their frame.
+        std::string message;
+        bool snapshot = false;
+    };
 
     std::string m_host;
     std::uint16_t m_port;
@@ -52,7 +59,9 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_wakeup;
     std::deque<PendingCommand> m_commands;
-    std::deque<std::string> m_updates;
+    std::deque<PendingUpdate> m_updates;
+    std::size_t m_reliableUpdateCount = 0;
+    bool m_updateOverflow = false;
     std::map<std::string, std::string> m_snapshots;
     std::string m_receiveBuffer;
     std::uint64_t m_session = 0;

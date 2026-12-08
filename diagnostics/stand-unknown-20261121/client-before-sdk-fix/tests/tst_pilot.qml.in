@@ -1,0 +1,1293 @@
+import QtQuick
+import QtTest
+import DuoJin.L1W.Remote
+
+Item {
+    width: 1334; height: 750
+    FakeRemote { id: fixtureRemote }
+    FakePlatform { id: fixturePlatform }
+    PilotApp { id: app; anchors.fill: parent; remote: fixtureRemote; platform: fixturePlatform; appActive: true }
+    MapLibrary { id: archive }
+    HoldActionButton { id: holdFixture; x: 450; y: 250; width: 240; height: 60; text: "hold test"; visible: false; holdDuration: 100 }
+    SignalSpy { id: holdSpy; target: holdFixture; signalName: "triggered" }
+    SignalSpy { id: unavailableSpy; target: app.session; signalName: "unavailableRequested" }
+    QtObject {
+        id: modelHandover
+        property bool viewPending: false
+        property string viewError: ""
+        property string selectedModel: ""
+        function selectModel(value) { selectedModel = value }
+        function selectView(value) {}
+    }
+    PilotArmVideoPanel {
+        id: modelFixture
+        x: 950; y: 100; width: 320; visible: false
+        current: true
+        handover: modelHandover
+        vision: ({ view: "overview", segmenter: "efficienttam", model_loading: false,
+                   models: ["efficienttam", "mobile-sam", "sam-vit-b"] })
+    }
+    QtObject {
+        id: armActionModel
+        property bool armActionsStale: false
+        property bool armCanCommand: true
+        property bool armActionPending: false
+        property string armActionMessage: ""
+        property var armActions: ({connected: true, gravity_mode: false, max_move_speed_rad_s: 0.3,
+            actions: [{name: "home", label: "Home", joints_deg: [0,60,-60,0,0,0]}]})
+        property string lastName: ""
+        property bool armCanStop: true
+        property int stopCount: 0
+        function stopArm() { stopCount++ }
+        property bool lastEnabled: false
+        function commandArmAction(name, enabled) { lastName = name; lastEnabled = enabled === true }
+    }
+    PilotArmActionPanel {
+        id: armActionFixture
+        x: 950; y: 100; width: 320; visible: false
+        handover: armActionModel
+    }
+    PilotHeader {
+        id: armHeaderFixture
+        x: 0; y: 0; width: 1334; height: 64; visible: false
+        remote: fixtureRemote
+        platform: fixturePlatform
+        session: app.session
+        handover: armActionModel
+    }
+    TestCase {
+        id: test
+        name: "PilotUI"
+        when: windowShown
+        function test_arm_stop_button_targets_arm_and_stays_available_during_move() {
+            app.session.enter("arm")
+            armHeaderFixture.visible = true
+            armActionModel.armActionPending = true
+            armActionModel.armCanStop = true
+            armActionModel.stopCount = 0
+            const dogStops = fixtureRemote.estopCount
+            const button = findChild(armHeaderFixture, "stopButton")
+            verify(button.enabled)
+            grabImage(armHeaderFixture).save("build/pilot-ui-tests/screens/arm-stop-active.png")
+            mouseClick(button)
+            compare(armActionModel.stopCount, 1)
+            compare(fixtureRemote.estopCount, dogStops)
+            armActionModel.armCanStop = false
+            verify(!button.enabled)
+            compare(button.text, "停止不可用")
+            armActionModel.armActionPending = false
+            armHeaderFixture.visible = false
+        }
+        function test_arm_home_gravity_and_configured_action_buttons() {
+            armActionFixture.visible = true
+            tryVerify(() => findChild(armActionFixture, "armAction_home") !== null)
+            verify(findChild(armActionFixture, "armAction_ready") === null)
+            mouseClick(findChild(armActionFixture, "armAction_home"))
+            compare(armActionModel.lastName, "home")
+            mouseClick(findChild(armActionFixture, "armGravityMode"))
+            compare(armActionModel.lastName, "gravity")
+            verify(armActionModel.lastEnabled)
+            armActionModel.armActions = { connected: true, gravity_mode: true, max_move_speed_rad_s: 0.3,
+                actions: [{ name: "home", label: "Home", joints_deg: [0,60,-60,0,0,0] },
+                          { name: "custom", label: "自定义动作", joints_deg: [0,30,-30,0,0,0] }] }
+            tryVerify(() => findChild(armActionFixture, "armAction_custom") !== null)
+            mouseClick(findChild(armActionFixture, "armAction_custom"))
+            compare(armActionModel.lastName, "custom")
+            wait(50)
+            grabImage(armActionFixture).save("build/pilot-ui-tests/screens/arm-actions-configured.png")
+            armActionModel.armCanCommand = false
+            verify(!findChild(armActionFixture, "armAction_home").enabled)
+            verify(!findChild(armActionFixture, "armGravityMode").enabled)
+            armActionFixture.visible = false
+            armHeaderFixture.visible = false
+        }
+        function initTestCase() {
+            PilotPreferences.reduceMotion = true
+        }
+        function init() {
+            failOnWarning(/.*(ReferenceError|TypeError|Binding loop|Cannot assign|is not a type|Cannot read).*/)
+            app.session.navigate("home")
+            app.session.mode = "remote"
+            app.session.cameraMode = "mono"
+            app.appActive = true
+            fixtureRemote.connected = true
+            fixtureRemote.connectionRequested = true
+            fixtureRemote.connectRequestCount = 0
+            fixtureRemote.battery = 82
+            fixtureRemote.batteryBox = ({})
+            fixtureRemote.batteryD7Request = null
+            fixtureRemote.batteryD7History = []
+            fixtureRemote.telemetryAgeMs = 120
+            const batteryPanel = findChild(app, "batteryBoxPanel")
+            if (batteryPanel) batteryPanel.visible = false
+            fixtureRemote.healthy = true
+            fixtureRemote.controlMode = 1
+            fixtureRemote.actionPending = false
+            fixtureRemote.actionResultsSupported = true
+            fixtureRemote.motionMode = "normal"
+            fixtureRemote.crawlSessionActive = false
+            fixtureRemote.lieDownActive = false
+            fixtureRemote.estopped = false
+            fixtureRemote.navigationRunning = false
+            fixtureRemote.navigationSafetyReleased = false
+            fixtureRemote.workflowConnected = true
+            fixtureRemote.workflowChanged()
+            holdFixture.visible = false
+            holdFixture.enabled = true
+            holdSpy.clear()
+            unavailableSpy.clear()
+            modelFixture.visible = false
+            armActionFixture.visible = false
+            modelFixture.modelExpanded = false
+            modelHandover.selectedModel = ""
+            fixtureRemote.mappingRunning = false
+            fixturePlatform.gamepadConnected = true
+            fixturePlatform.wifiConnected = true
+            fixturePlatform.wifiSignalPercent = 72
+            fixturePlatform.leftStickX = fixturePlatform.leftStickY = fixturePlatform.rightStickX = fixturePlatform.rightStickY = 0
+            app.session.remoteControlLocked = false
+            app.session.stopLatched = false
+            app.session.physicalNeutralKnown = false
+            app.session.notice = ""
+            fixtureRemote.lastMotion = [0,0,0]
+            fixtureRemote.lastError = ""
+            fixtureRemote.handoverHostOverride = ""
+            PilotPreferences.nightMode = true
+        }
+        function test_arm_model_menu_selects_model() {
+            modelFixture.visible = true
+            mouseClick(findChild(modelFixture, "armModelButton"))
+            wait(100)
+            const choice = findChild(modelFixture, "armModel_mobile-sam")
+            verify(choice !== null && choice.visible && choice.enabled)
+            mouseClick(choice)
+            compare(modelHandover.selectedModel, "mobile-sam")
+            verify(!modelFixture.modelExpanded)
+        }
+        function test_battery_box_popup_freshness() {
+            const button = findChild(app, "batteryBoxButton")
+            const panel = findChild(app, "batteryBoxPanel")
+            const indicator = findChild(app, "batteryBoxHeader")
+            verify(button !== null && panel !== null && indicator !== null)
+            verify(!button.visible && !indicator.visible, "home must not show the arm battery UI")
+            app.session.enter("remote")
+            verify(!button.visible && !indicator.visible, "remote mode must not show the arm battery UI")
+            const wifi = findChild(app, "wifiStatus")
+            const robotBattery = findChild(app, "robotBattery")
+            const wifiX = wifi.mapToItem(app, 0, 0).x
+            const robotBatteryX = robotBattery.mapToItem(app, 0, 0).x
+            app.session.selectMode("arm")
+            verify(button.visible && indicator.visible)
+            compare(wifi.mapToItem(app, 0, 0).x, wifiX)
+            compare(robotBattery.mapToItem(app, 0, 0).x, robotBatteryX)
+            verify(indicator.mapToItem(app, indicator.width, 0).x <= wifiX)
+            verify(wifi.mapToItem(app, wifi.width, 0).x <= robotBatteryX)
+            const armMode = findChild(app, "mode_arm")
+            const remoteMode = findChild(app, "mode_remote")
+            const logo = findChild(app, "headerLogo")
+            verify(armMode.mapToItem(app, 0, 0).x >= logo.mapToItem(app, logo.width, 0).x + 48)
+            verify(armMode.mapToItem(app, 0, 0).x < remoteMode.mapToItem(app, 0, 0).x)
+            verify(indicator.mapToItem(app, 0, 0).x > remoteMode.mapToItem(app, remoteMode.width, 0).x)
+            capture("arm-operation")
+            PilotPreferences.nightMode = false
+            capture("arm-operation-day")
+            PilotPreferences.nightMode = true
+            mouseClick(button)
+            verify(panel.visible)
+            const status = findChild(panel, "batteryBoxStatus")
+            const voltage = findChild(panel, "reading_母线电压")
+            compare(status.text, "数据不可用")
+            compare(voltage.text, "—")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:true}
+            compare(status.text, "实时数据")
+            verify(!status.visible)
+            compare(findChild(app, "batteryBoxHeaderValue").text, "24.5 V")
+            compare(findChild(app, "batteryBoxHeaderValue").font.pixelSize, findChild(app, "robotBatteryPercentage").font.pixelSize)
+            compare(findChild(app, "batteryBoxHeaderValue").font.weight, findChild(app, "robotBatteryPercentage").font.weight)
+            compare(indicator.displayColor, RemoteTheme.success)
+            compare(voltage.text, "24.50 V")
+            verify(findChild(panel, "reading_满电参考") === null)
+            verify(findChild(panel, "reading_机械臂目标") === null)
+            verify(findChild(panel, "reading_D7 电平") === null)
+            const power = findChild(panel, "batteryBoxPowerButton")
+            verify(!power.enabled, "old firmware cannot control D7")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:true, d7_control_ready:true}
+            verify(power.enabled)
+            compare(power.text, "供电已开启 · 长按关闭")
+            compare(power.holdDuration, 3000)
+            power.holdDuration = 100
+            mouseClick(power)
+            compare(fixtureRemote.batteryD7History.length, 0, "short press must not turn off power")
+            mousePress(power, power.width / 2, power.height / 2)
+            wait(130)
+            mouseRelease(power, power.width / 2, power.height / 2)
+            compare(fixtureRemote.batteryD7History.length, 1)
+            compare(fixtureRemote.batteryD7Request, false)
+            fixtureRemote.batteryD7Pending = true
+            verify(!power.enabled)
+            fixtureRemote.batteryD7Pending = false
+            mousePress(power, power.width / 2, power.height / 2)
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:false, d7_control_ready:true}
+            wait(130)
+            mouseRelease(power, power.width / 2, power.height / 2)
+            compare(fixtureRemote.batteryD7History.length, 1, "state change cannot invert a held command")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:true, d7_control_ready:true}
+            mousePress(power, power.width / 2, power.height / 2)
+            fixtureRemote.batteryD7Pending = true
+            wait(130)
+            mouseRelease(power, power.width / 2, power.height / 2)
+            compare(fixtureRemote.batteryD7History.length, 1, "disabled hold must not send a command")
+            fixtureRemote.batteryD7Pending = false
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:false, d7_control_ready:true}
+            compare(power.text, "供电已关闭 · 点击开启")
+            mouseClick(power)
+            compare(fixtureRemote.batteryD7Request, true)
+            compare(fixtureRemote.batteryD7History.length, 2)
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:true, d7_control_ready:true}
+            capture("battery-box-live")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:false}
+            compare(indicator.displayColor, RemoteTheme.textTertiary)
+            capture("battery-box-off")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5}
+            compare(indicator.displayColor, RemoteTheme.textTertiary)
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5, shunt_mv:15,
+                                        current_a:1, power_w:24.5, d7_high:true}
+            PilotPreferences.nightMode = false
+            capture("battery-box-live-day")
+            PilotPreferences.nightMode = true
+            capture("battery-box-operation")
+            PilotPreferences.nightMode = false
+            capture("battery-box-operation-day")
+            PilotPreferences.nightMode = true
+            verify(findChild(app, "stopButton").visible)
+            const oldX = panel.x
+            mousePress(panel, 120, 20)
+            mouseMove(panel, 80, 50, 100)
+            mouseMove(panel, 20, 80, 100)
+            mouseRelease(panel, 20, 80)
+            verify(panel.x < oldX, "panel header can be dragged")
+            fixtureRemote.telemetryAgeMs = 2100
+            compare(status.text, "网关数据超时")
+            verify(status.visible)
+            compare(findChild(app, "batteryBoxHeaderValue").text, "—")
+            compare(voltage.text, "—")
+            fixtureRemote.telemetryAgeMs = 120
+            fixtureRemote.batteryBox = {valid:false, reason:"sensor_error"}
+            compare(status.text, "电池传感器异常")
+            fixtureRemote.batteryBox = {valid:true, voltage_v:24.5}
+            fixtureRemote.connected = false
+            compare(voltage.text, "—")
+            fixtureRemote.connected = true
+            app.session.selectMode("remote")
+            verify(!button.visible && !panel.visible && !indicator.visible)
+            app.session.navigate("home")
+            verify(!button.visible && !panel.visible, "home must not retain the floating panel")
+            app.session.enter("arm")
+            mouseClick(button)
+            verify(panel.visible)
+            mouseClick(findChild(panel, "batteryBoxClose"))
+            verify(!panel.visible)
+        }
+        function ready() {
+            fixtureRemote.estopped = false
+            app.session.enter("remote")
+            fixturePlatform.sample()
+            verify(!app.session.remoteControlLocked, "remote control is unlocked by default")
+            verify(app.session.canDrive, "neutral, healthy control is ready on entry")
+        }
+        function capture(name) {
+            // Invalidate the entire offscreen software surface before sampling;
+            // partial repaint caches otherwise omit unchanged controls in grabs.
+            app.visible = false
+            wait(20)
+            app.visible = true
+            wait(120)
+            const snapshot = grabImage(app)
+            compare(snapshot.width, 1334)
+            compare(snapshot.height, 750)
+            snapshot.save("build/pilot-ui-tests/screens/" + name + ".png")
+        }
+        function test_start_waits_for_auto_connection_or_opens_settings() {
+            fixtureRemote.connected = false
+            fixtureRemote.connectionRequested = true
+            const start = findChild(app, "homeEnter")
+            mouseClick(start)
+            compare(app.session.page, "home")
+            compare(start.text, "连接中…")
+            fixtureRemote.connected = true
+            tryCompare(app.session, "page", "operation")
+
+            app.session.navigate("home")
+            fixtureRemote.connected = false
+            const startAgain = findChild(app, "homeEnter")
+            mouseClick(startAgain)
+            compare(app.session.page, "home")
+            tryCompare(app.session, "page", "settings", 3000)
+            compare(app.session.settingsTab, "connection")
+            const save = findChild(app, "saveConnection")
+            compare(save.text, "保存")
+            mouseClick(save)
+            compare(fixtureRemote.connectRequestCount, 1)
+            verify(fixtureRemote.connected)
+        }
+        function test_library_requires_connection_for_operation() {
+            fixtureRemote.connected = false
+            verify(findChild(app, "nav_maps") === null, "map library entry is hidden")
+            app.session.navigate("maps")
+            compare(app.session.page, "maps")
+            verify(app.mapLibrary.record({host:"test", path:"/offline/test.pcd", name:"离线地图", points:[0,0,0], stride:3}))
+            const newMap = findChild(app, "libraryNewMap")
+            const navigation = findChild(app, "libraryOpenNavigation")
+            verify(newMap !== null && navigation !== null && newMap.enabled && navigation.enabled)
+            mouseClick(newMap)
+            mouseClick(navigation)
+            compare(app.session.page, "maps")
+            compare(unavailableSpy.count, 2)
+            fixtureRemote.connected = true
+            mouseClick(newMap)
+            mouseClick(navigation)
+            compare(app.session.page, "maps")
+            compare(unavailableSpy.count, 4)
+        }
+        function test_mapping_navigation_are_unavailable() {
+            app.session.enter("remote")
+            for (const mode of ["mapping", "navigation"]) {
+                verify(findChild(app, "mode_" + mode) === null)
+                app.session.enter(mode)
+                compare(app.session.mode, "remote")
+            }
+            compare(unavailableSpy.count, 2)
+            verify(findChild(app, "unavailableAlert").visible)
+        }
+        function test_arm_drawers_and_battery_are_mutually_exclusive() {
+            app.session.enter("arm")
+            const video = findChild(app, "armVideoButton")
+            const gripper = findChild(app, "armGripperButton")
+            const actions = findChild(app, "armActionsButton")
+            const battery = findChild(app, "batteryBoxButton")
+            const batteryPanel = findChild(app, "batteryBoxPanel")
+            const drawer = findChild(app, "armDrawer")
+            verify(video !== null && gripper !== null && actions !== null && drawer !== null)
+            mouseClick(video)
+            verify(drawer.visible)
+            tryVerify(() => findChild(drawer, "armView_none") !== null)
+            capture("arm-video")
+            PilotPreferences.nightMode = false
+            capture("arm-video-day")
+            PilotPreferences.nightMode = true
+            mouseClick(findChild(drawer, "armView_none"))
+            verify(!findChild(app, "handoverVideo").visible)
+            mouseClick(findChild(drawer, "armView_overview"))
+            verify(findChild(app, "handoverVideo").visible)
+            mouseClick(gripper)
+            tryVerify(() => findChild(drawer, "armGripperOpen") !== null)
+            verify(!findChild(drawer, "armGripperOpen").enabled)
+            verify(!findChild(drawer, "armGripperClose").enabled)
+            capture("arm-gripper")
+            PilotPreferences.nightMode = false
+            capture("arm-gripper-day")
+            PilotPreferences.nightMode = true
+            mouseClick(actions)
+            verify(drawer.visible)
+            capture("arm-actions")
+            PilotPreferences.nightMode = false
+            capture("arm-actions-day")
+            PilotPreferences.nightMode = true
+            mouseClick(battery)
+            verify(batteryPanel.visible && !drawer.visible)
+            mouseClick(video)
+            verify(drawer.visible && !batteryPanel.visible)
+        }
+        function test_wifi_signal_status() {
+            const status = findChild(app, "wifiStatus")
+            verify(status !== null)
+            verify(findChild(app, "controlStatus") === null)
+            compare(status.Accessible.name, "Wi-Fi 信号 72%")
+            compare(status.level, 3)
+            fixturePlatform.wifiSignalPercent = 50
+            compare(status.level, 2)
+            fixturePlatform.wifiSignalPercent = 10
+            compare(status.level, 1)
+            fixturePlatform.wifiConnected = false
+            compare(status.level, 0)
+            compare(status.Accessible.name, "Wi-Fi 未连接")
+        }
+        function test_joysticks_never_drive_outside_remote_page() {
+            const destinations = ["home", "health", "settings", "maps", "arm"]
+            for (const destination of destinations) {
+                init(); ready()
+                fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+                verify(fixtureRemote.lastMotion[0] > 0, destination + ": remote can drive")
+                if (destination === "arm") app.session.selectMode("arm")
+                else app.session.navigate(destination)
+                compare(fixtureRemote.lastMotion, [0, 0, 0], destination + ": leaving stops motion")
+                fixtureRemote.motionHistory = []
+                fixturePlatform.sampleAxes(0.7, -0.8, 0.5, 0)
+                fixturePlatform.sampleAxes(-0.4, 0.6, -0.5, 0)
+                verify(!app.session.canDrive, destination + ": cannot drive")
+                compare(fixtureRemote.motionHistory.length, 0, destination + ": no target was sent")
+                compare(fixtureRemote.lastMotion, [0, 0, 0])
+                if (destination === "arm") app.session.selectMode("remote")
+                else app.session.enter("remote")
+                verify(!app.session.canDrive, destination + ": held stick is not replayed")
+                fixturePlatform.sampleAxes(0, 0, 0, 0)
+                verify(app.session.canDrive, destination + ": neutral input rearms remote")
+            }
+        }
+        function test_home_ignores_joystick_and_does_not_replay_held_input() {
+            compare(app.session.page, "home")
+            fixtureRemote.motionHistory = []
+            fixturePlatform.sampleAxes(0.5, -0.6, 0.4, 0)
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.motionHistory.length, 0)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            app.session.enter("remote")
+            verify(!app.session.canDrive, "a stick held on the home page must not be replayed")
+            fixturePlatform.sampleAxes(0.5, -0.6, 0.4, 0)
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            fuzzyCompare(fixtureRemote.lastMotion[0], PilotPreferences.forwardLimit * 0.5, 0.0001)
+        }
+        function test_unknown_first_entry_requires_real_neutral() {
+            app.session.enter("remote")
+            verify(!app.session.remoteControlLocked)
+            verify(!app.session.canDrive)
+            compare(findChild(app, "motionLockReason").text, "请轻推运动摇杆后回中，即可开始遥控")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(!app.session.canDrive, "first deflected sample is not neutral evidence")
+            compare(findChild(app, "motionLockReason").text, "请将运动摇杆回中后继续")
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(fixtureRemote.lastMotion[0] > 0)
+            fixtureRemote.connected = false; fixtureRemote.healthy = false
+            fixtureRemote.connected = true; fixtureRemote.healthy = true
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(!app.session.canDrive, "reconnect still requires neutral")
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+        }
+        function test_neutral_sample_on_home_allows_immediate_control() {
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.physicalNeutralKnown)
+            app.session.enter("remote")
+            verify(app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(fixtureRemote.lastMotion[0] > 0)
+        }
+        function test_known_neutral_survives_telemetry_wait_but_not_disconnect() {
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            fixtureRemote.healthy = false
+            app.session.enter("remote")
+            verify(!app.session.canDrive)
+            fixtureRemote.healthy = true
+            verify(app.session.canDrive, "telemetry readiness does not discard valid input")
+            app.session.navigate("home")
+            fixtureRemote.healthy = false
+            app.session.enter("remote")
+            fixtureRemote.connected = false
+            fixtureRemote.connected = true
+            fixtureRemote.healthy = true
+            verify(!app.session.canDrive, "disconnect still requires a new neutral sample")
+        }
+        function test_page_transitions_preserve_only_known_neutral() {
+            ready()
+            app.session.navigate("home")
+            app.session.enter("remote")
+            verify(app.session.canDrive, "unchanged real neutral survives page change")
+            app.session.selectMode("arm")
+            app.session.selectMode("remote")
+            verify(app.session.canDrive, "unchanged real neutral survives mode change")
+            app.session.navigate("settings")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            app.session.enter("remote")
+            verify(!app.session.canDrive, "a deflection outside remote invalidates neutral")
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+        }
+        function test_input_invalidation_and_focus_loss_discard_neutral_evidence() {
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            fixturePlatform.gamepadInputInvalidated()
+            verify(!app.session.physicalNeutralKnown)
+            app.session.enter("remote")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(!app.session.canDrive)
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            app.session.navigate("home")
+            app.appActive = false
+            app.appActive = true
+            app.session.enter("remote")
+            verify(!app.session.canDrive)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(!app.session.canDrive)
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+        }
+        function test_remote_lock_blocks_all_motion_and_requires_neutral() {
+            ready()
+            fixturePlatform.leftStickY = -0.5
+            fuzzyCompare(fixtureRemote.lastMotion[0], PilotPreferences.forwardLimit * 0.5, 0.0001)
+            fixturePlatform.leftStickX = 0.5
+            fuzzyCompare(fixtureRemote.lastMotion[1], -PilotPreferences.lateralLimit * 0.5, 0.0001)
+            fixturePlatform.rightStickX = -0.5
+            fuzzyCompare(fixtureRemote.lastMotion[2], PilotPreferences.yawLimit * 0.5, 0.0001)
+            const invalidations = fixturePlatform.sampleInvalidations
+            app.session.toggleRemoteControlLock()
+            verify(fixturePlatform.sampleInvalidations > invalidations, "locking invalidates queued samples")
+            verify(app.session.remoteControlLocked)
+            verify(fixturePlatform.gamepadInputLocked, "native gamepad buttons must be blocked")
+            compare(fixtureRemote.lastMotion, [0,0,0], "locking stops an active target")
+            fixturePlatform.leftStickY = 0.8
+            fixturePlatform.leftStickX = -0.8
+            fixturePlatform.rightStickX = 0.8
+            fixturePlatform.rightStickY = 0.8
+            compare(fixtureRemote.lastMotion, [0,0,0], "all axes remain ineffective when locked")
+            const clears = fixtureRemote.clearCount
+            app.session.toggleRemoteControlLock()
+            verify(!app.session.remoteControlLocked)
+            verify(!fixturePlatform.gamepadInputLocked, "native gamepad buttons are released")
+            verify(!app.session.canDrive, "deflected sticks cannot resume after unlocking")
+            compare(fixtureRemote.clearCount, clears, "remote lock does not clear STOP")
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.leftStickX = fixturePlatform.leftStickY = fixturePlatform.rightStickX = 0
+            fixturePlatform.sample()
+            verify(app.session.canDrive, "unused right vertical axis must not block motion")
+            fixturePlatform.rightStickY = 0
+            fixturePlatform.sample()
+            verify(!app.session.remoteControlLocked)
+            verify(app.session.canDrive, "neutral input re-enables control")
+            compare(fixtureRemote.lastMotion, [0,0,0], "unlock does not replay old input")
+            fixturePlatform.leftStickY = -0.5
+            fuzzyCompare(fixtureRemote.lastMotion[0], PilotPreferences.forwardLimit * 0.5, 0.0001)
+        }
+        function test_first_entry_lock_release_does_not_invent_neutral() {
+            app.session.enter("remote")
+            app.session.toggleRemoteControlLock()
+            app.session.toggleRemoteControlLock()
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+        }
+        function test_lock_release_without_extra_joystick_gesture() {
+            ready()
+            app.session.toggleRemoteControlLock()
+            verify(app.session.remoteControlLocked)
+            app.session.toggleRemoteControlLock()
+            verify(!app.session.remoteControlLocked)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(app.session.canDrive)
+            verify(fixtureRemote.lastMotion[0] > 0)
+        }
+        function test_view_panels_keep_motion_and_apply_speed_changes() {
+            ready()
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            const initial = fixtureRemote.lastMotion[0]
+            for (const panel of ["camera", "speed", "alert"]) {
+                app.session.openPanel(panel)
+                verify(app.session.canDrive, panel)
+                compare(fixtureRemote.lastMotion[0], initial)
+                app.session.openPanel("")
+                verify(app.session.canDrive, panel + " closed")
+            }
+            app.session.openPanel("speed")
+            const oldLimit = PilotPreferences.forwardLimit
+            PilotPreferences.forwardLimit = oldLimit * 0.5
+            fuzzyCompare(fixtureRemote.lastMotion[0], initial * 0.5, 0.0001)
+            PilotPreferences.forwardLimit = oldLimit
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+        }
+        function test_action_panel_preserves_centered_input() {
+            ready()
+            app.session.openPanel("actions")
+            verify(!app.session.canDrive)
+            app.session.openPanel("")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(app.session.canDrive, "first push after closing the panel must work")
+            verify(fixtureRemote.lastMotion[0] > 0)
+            app.session.openPanel("actions")
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            app.session.openPanel("")
+            verify(!app.session.canDrive, "a held stick must not restart on panel close")
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(fixtureRemote.lastMotion[0] > 0)
+        }
+        function test_action_result_keeps_neutral_observed_while_waiting() {
+            ready()
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            fixtureRemote.actionPending = true
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            fixtureRemote.actionPending = false
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(app.session.canDrive, "result must not erase the physical neutral sample")
+            verify(fixtureRemote.lastMotion[0] > 0)
+            fixtureRemote.actionPending = true
+            fixtureRemote.actionPending = false
+            verify(!app.session.canDrive, "held input must not restart after a result or timeout")
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+        }
+        function test_robot_ready_keeps_neutral_observed_during_posture() {
+            ready()
+            fixtureRemote.controlMode = 0
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            fixtureRemote.controlMode = 1
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(app.session.canDrive)
+            verify(fixtureRemote.lastMotion[0] > 0)
+        }
+        function test_unlock_is_available_without_drive_context() {
+            ready()
+            app.session.stop()
+            app.session.openPanel("actions")
+            fixturePlatform.sampleAxes(0, 0, 0, 0.7)
+            fixturePlatform.gamepadConnected = false
+            fixtureRemote.healthy = false
+            verify(app.session.canUnlock, "software unlock needs the gateway, not the motion SDK or gamepad")
+            const button = findChild(app, "stopButton")
+            verify(button.enabled)
+            const before = fixtureRemote.clearCount
+            mouseClick(button)
+            compare(fixtureRemote.clearCount, before + 1)
+            fixtureRemote.estopped = false
+            fixtureRemote.telemetryChanged()
+            fixtureRemote.estopClearConfirmed()
+            verify(!app.session.stopLatched)
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+        }
+        function test_speed_columns_do_not_move_when_values_change() {
+            ready()
+            const forward = findChild(app, "speedForward")
+            const lateral = findChild(app, "speedLateral")
+            const yaw = findChild(app, "speedYaw")
+            verify(forward !== null && lateral !== null && yaw !== null)
+            const before = [forward.mapToItem(app, 0, 0).x, lateral.mapToItem(app, 0, 0).x,
+                            yaw.mapToItem(app, 0, 0).x, forward.width, lateral.width, yaw.width]
+            fixturePlatform.sampleAxes(1, -1, -1, 0)
+            compare([forward.mapToItem(app, 0, 0).x, lateral.mapToItem(app, 0, 0).x,
+                     yaw.mapToItem(app, 0, 0).x, forward.width, lateral.width, yaw.width], before)
+        }
+        function test_stop_button_toggles_without_hold() {
+            ready()
+            const button = findChild(app, "stopButton")
+            compare(button.text, "阻尼停止")
+            mouseClick(button)
+            compare(button.text, "解除停止")
+            compare(fixtureRemote.estopCount > 0, true)
+            verify(findChild(app, "unlockMotion") === null)
+            const before = fixtureRemote.clearCount
+            mouseClick(button)
+            compare(fixtureRemote.clearCount, before + 1)
+            verify(app.session.unlockPending)
+            compare(button.text, "阻尼停止")
+            mouseClick(button)
+            verify(!app.session.unlockPending)
+        }
+        function test_multi_axis_sample_dispatches_one_complete_target() {
+            ready()
+            fixtureRemote.motionHistory = []
+            fixturePlatform.sampleAxes(0.5, -0.6, -0.4, 0.1)
+            compare(fixtureRemote.motionHistory.length, 1, "one target per complete changed sample")
+            const target = fixtureRemote.motionHistory[0]
+            fuzzyCompare(target[0], 0.6 * PilotPreferences.forwardLimit, 0.0001)
+            fuzzyCompare(target[1], -0.5 * PilotPreferences.lateralLimit, 0.0001)
+            fuzzyCompare(target[2], 0.4 * PilotPreferences.yawLimit, 0.0001)
+
+            const oldLimit = PilotPreferences.forwardLimit
+            fixtureRemote.motionHistory = []
+            PilotPreferences.forwardLimit = oldLimit * 0.8
+            compare(fixtureRemote.motionHistory.length, 1, "speed change updates current target")
+            fuzzyCompare(fixtureRemote.motionHistory[0][0], 0.6 * PilotPreferences.forwardLimit, 0.0001)
+            fuzzyCompare(fixtureRemote.motionHistory[0][1], target[1], 0.0001)
+            fuzzyCompare(fixtureRemote.motionHistory[0][2], target[2], 0.0001)
+            PilotPreferences.forwardLimit = oldLimit
+        }
+        function test_gamepad_navigation_blocked_while_locked() {
+            ready()
+            app.session.toggleRemoteControlLock()
+            const page = app.session.page
+            const mode = app.session.mode
+            const panel = app.session.panel
+            fixturePlatform.navigationStepRequested(1)
+            fixturePlatform.navigationStepRequested(-1)
+            fixturePlatform.navigationDrawerStepRequested(1)
+            fixturePlatform.navigationDrawerStepRequested(-1)
+            compare(app.session.page, page)
+            compare(app.session.mode, mode)
+            compare(app.session.panel, panel)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_stop_then_late_telemetry_does_not_rearm() {
+            ready()
+            fixturePlatform.leftStickY = -0.5
+            app.session.stop()
+            compare(fixtureRemote.lastMotion,[0,0,0])
+            fixtureRemote.estopped = false; fixtureRemote.telemetryChanged()
+            verify(!app.session.canDrive, "late telemetry must not resume motion after STOP")
+            compare(fixtureRemote.lastMotion,[0,0,0])
+        }
+        function test_estop_clear_requires_ack_but_only_motion_requires_neutral() {
+            fixtureRemote.estopped = true
+            app.session.enter("remote")
+            verify(!app.session.canDrive)
+            fixturePlatform.leftStickY = -0.4
+            const before = fixtureRemote.clearCount
+            app.session.unlock()
+            compare(fixtureRemote.clearCount, before + 1, "software unlock does not require centered input")
+            verify(!app.session.canDrive, "must await STOP-clear acknowledgement")
+            fixtureRemote.estopped = false; fixtureRemote.telemetryChanged()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "telemetry alone cannot acknowledge clear")
+            fixtureRemote.estopClearConfirmed()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "held input cannot drive after unlock")
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_estop_clear_cancelled_before_ack() {
+            fixtureRemote.estopped = true
+            app.session.enter("remote")
+            app.session.unlock()
+            app.session.navigate("home")
+            fixtureRemote.estopped = false; fixtureRemote.telemetryChanged()
+            fixtureRemote.estopClearConfirmed()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_clear_rejection_keeps_stop_latched() {
+            ready()
+            app.session.stop()
+            app.session.unlock()
+            verify(app.session.unlockPending)
+            fixtureRemote.estopClearFailed()
+            verify(!app.session.unlockPending)
+            fixtureRemote.estopped = false; fixtureRemote.telemetryChanged()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_input_health_focus_and_mode_loss() {
+            const causes = ["focus","health","connection","gamepad","mode","page","panel","mapping","navigation"]
+            for (let i=0;i<causes.length;i++) {
+                init(); ready()
+                fixturePlatform.leftStickY = -0.5
+                if(causes[i]==="focus")app.appActive=false
+                if(causes[i]==="health")fixtureRemote.healthy=false
+                if(causes[i]==="connection") { fixtureRemote.connected=false; fixtureRemote.healthy=false }
+                if(causes[i]==="gamepad")fixturePlatform.gamepadConnected=false
+                if(causes[i]==="mode")app.session.selectMode("arm")
+                if(causes[i]==="page")app.session.navigate("home")
+                if(causes[i]==="panel")app.session.openPanel("actions")
+                if(causes[i]==="mapping")fixtureRemote.mappingRunning=true
+                if(causes[i]==="navigation")fixtureRemote.navigationRunning=true
+                verify(!app.session.canDrive,causes[i])
+                compare(fixtureRemote.lastMotion,[0,0,0],causes[i])
+            }
+        }
+        function test_lock_button_and_action_buttons() {
+            ready()
+            const button = findChild(app, "toggleRemoteControlLock")
+            verify(button !== null)
+            mouseClick(button, button.width / 2, button.height / 2)
+            verify(app.session.remoteControlLocked)
+            app.session.openPanel("actions")
+            for (const key of ["stand_up", "lie_down", "crawl", "lock", "stay_mode"]) {
+                const action = findChild(app, "action_" + key)
+                verify(action !== null, key)
+                verify(!action.enabled, key + " is disabled while remote is locked")
+                fixtureRemote.lastAction = ""
+                mouseClick(action, action.width / 2, action.height / 2)
+                compare(fixtureRemote.lastAction, "", key + " must not send an action")
+            }
+            verify(app.session.remoteControlLocked, "opening a panel does not unlock")
+        }
+        function test_distinct_sdk_actions_and_unsupported_buttons() {
+            ready()
+            app.session.openPanel("actions")
+            for (const key of ["stand_up", "lie_down", "crawl"]) {
+                const action = findChild(app, "action_" + key)
+                verify(action !== null && action.enabled, key)
+                mouseClick(action, action.width / 2, action.height / 2)
+                compare(fixtureRemote.lastAction, key)
+            }
+            for (const key of ["lock", "stay_mode"]) {
+                const action = findChild(app, "action_" + key)
+                verify(action !== null && !action.enabled, key)
+            }
+        }
+        function test_robot_state_gates_actions_and_stale_stick() {
+            ready()
+            fixtureRemote.controlMode = 0
+            verify(!app.session.canDrive)
+            compare(findChild(app, "motionLockReason").text, "请先选择站立，站稳后再移动")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            app.session.openPanel("actions")
+            const stand = findChild(app, "action_stand_up")
+            const lie = findChild(app, "action_lie_down")
+            const crawl = findChild(app, "action_crawl")
+            verify(stand.enabled)
+            verify(!lie.enabled && !crawl.enabled)
+            compare(findChild(app, "robotActionState").text, "机器狗状态：阻尼")
+            fixtureRemote.controlMode = 3
+            verify(stand.enabled && !lie.enabled && !crawl.enabled)
+            fixtureRemote.controlMode = -1
+            verify(!stand.enabled && !lie.enabled && !crawl.enabled)
+            fixtureRemote.controlMode = 1
+            verify(stand.enabled && lie.enabled && crawl.enabled)
+            app.session.openPanel("")
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "held stick must not be replayed after state changes")
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(fixtureRemote.lastMotion[0] > 0)
+            fixtureRemote.healthy = false
+            verify(!app.session.canDrive, "stale connection must prevent movement")
+        }
+        function test_crawl_limits_and_pending_actions() {
+            ready()
+            const previousLateral = PilotPreferences.lateralLimit
+            const previousYaw = PilotPreferences.yawLimit
+            PilotPreferences.lateralLimit = 0.7
+            PilotPreferences.yawLimit = 1.5
+            fixtureRemote.motionMode = "crawl"
+            fixturePlatform.sampleAxes(-1, 0, -1, 0)
+            compare(fixtureRemote.lastMotion[1], 0.5)
+            compare(fixtureRemote.lastMotion[2], 1.0)
+            compare(app.session.commandLateral, 0.5)
+            compare(app.session.commandYaw, 1.0)
+            fixtureRemote.actionPending = true
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            app.session.openPanel("actions")
+            verify(!findChild(app, "action_stand_up").enabled)
+            fixtureRemote.lastAction = ""
+            const action = findChild(app, "action_stand_up")
+            mouseClick(action, action.width / 2, action.height / 2)
+            compare(fixtureRemote.lastAction, "")
+            fixtureRemote.actionPending = false
+            app.session.openPanel("")
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "held input must not replay after action")
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            PilotPreferences.lateralLimit = previousLateral
+            PilotPreferences.yawLimit = previousYaw
+        }
+        function test_confirmed_crawl_mode_and_session_loss() {
+            ready()
+            fixtureRemote.controlMode = 17 // Simulates an SDK value absent from the documentation.
+            verify(!app.session.canDrive)
+            fixtureRemote.motionMode = "crawl"
+            fixtureRemote.crawlSessionActive = true
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            verify(app.session.canDrive)
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            verify(fixtureRemote.lastMotion[0] > 0)
+            app.session.openPanel("actions")
+            compare(findChild(app, "robotActionState").text, "机器狗状态：匍匐行走模式")
+            verify(findChild(app, "action_stand_up").enabled)
+            verify(!findChild(app, "action_lie_down").enabled)
+            fixtureRemote.controlMode = 0
+            verify(!app.session.robotMotionReady, "damping must block crawl movement")
+            fixtureRemote.controlMode = 17
+            fixtureRemote.crawlSessionActive = false
+            verify(!app.session.robotMotionReady, "an old session must not enable an unknown state")
+            verify(findChild(app, "action_stand_up").enabled, "stand remains available for recovery")
+            fixtureRemote.crawlSessionActive = true
+            fixtureRemote.healthy = false
+            verify(!findChild(app, "action_stand_up").enabled, "disconnect must disable actions")
+        }
+        function test_lying_blocks_motion_and_allows_stand() {
+            ready()
+            fixtureRemote.lieDownActive = true
+            verify(!app.session.canDrive, "lying must block motion even with standing telemetry")
+            fixturePlatform.sampleAxes(0, -0.5, 0, 0)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+            app.session.openPanel("actions")
+            compare(findChild(app, "robotActionState").text, "机器狗状态：趴下指令已接收")
+            verify(findChild(app, "action_stand_up").enabled)
+            verify(!findChild(app, "action_crawl").enabled)
+            fixtureRemote.lieDownActive = false
+            fixtureRemote.controlMode = 51
+            verify(findChild(app, "action_stand_up").enabled, "unknown state must not prevent stand recovery")
+            verify(!app.session.robotMotionReady)
+        }
+        function test_clear_stop_in_damping_mode() {
+            ready()
+            fixtureRemote.controlMode = 0
+            fixtureRemote.estopped = true
+            fixtureRemote.telemetryChanged()
+            fixturePlatform.sampleAxes(0, 0, 0, 0)
+            const previousClearCount = fixtureRemote.clearCount
+            app.session.unlock()
+            compare(fixtureRemote.clearCount, previousClearCount + 1)
+            verify(app.session.unlockPending)
+            fixtureRemote.estopped = false
+            fixtureRemote.telemetryChanged()
+            fixtureRemote.estopClearConfirmed()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "clearing stop must not bypass the standing requirement")
+            app.session.openPanel("actions")
+            verify(findChild(app, "action_stand_up").enabled)
+            verify(!findChild(app, "action_crawl").enabled)
+        }
+        function test_user_lock_persists_through_reconnect() {
+            ready()
+            app.session.toggleRemoteControlLock()
+            fixtureRemote.connected = false; fixtureRemote.healthy = false
+            fixtureRemote.connected = true; fixtureRemote.healthy = true
+            fixturePlatform.gamepadChanged()
+            verify(app.session.remoteControlLocked)
+            verify(!app.session.canDrive)
+            fixturePlatform.leftStickY = -0.5
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_reconnect_does_not_replay_deflected_stick() {
+            ready()
+            fixturePlatform.leftStickY = -0.5
+            fixtureRemote.connected = false; fixtureRemote.healthy = false
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixtureRemote.connected = true; fixtureRemote.healthy = true
+            fixturePlatform.gamepadChanged()
+            verify(!app.session.canDrive, "held stick cannot resume on reconnect")
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.leftStickY = 0
+            fixturePlatform.sample()
+            verify(app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.leftStickY = -0.5
+            fuzzyCompare(fixtureRemote.lastMotion[0], PilotPreferences.forwardLimit * 0.5, 0.0001)
+        }
+        function test_synthetic_neutral_does_not_rearm() {
+            ready()
+            fixturePlatform.leftStickY = -0.5
+            fixturePlatform.gamepadInputInvalidated()
+            fixturePlatform.leftStickY = 0
+            fixturePlatform.gamepadChanged()
+            verify(!app.session.canDrive, "synthetic zero is not fresh input")
+            compare(fixtureRemote.lastMotion, [0,0,0])
+            fixturePlatform.leftStickY = -0.5
+            fixturePlatform.sample()
+            verify(!app.session.canDrive, "deflected physical sample cannot rearm")
+            fixturePlatform.leftStickY = 0
+            fixturePlatform.sample()
+            verify(app.session.canDrive, "fresh neutral physical sample rearms")
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_second_stop_cancels_pending_clear() {
+            ready()
+            app.session.stop()
+            app.session.unlock()
+            verify(app.session.unlockPending)
+            const cancellations = fixtureRemote.cancelClearCount
+            app.session.stop()
+            verify(fixtureRemote.cancelClearCount > cancellations, "STOP cancels the outstanding clear request")
+            fixtureRemote.estopped = false; fixtureRemote.telemetryChanged()
+            fixtureRemote.estopClearConfirmed()
+            fixturePlatform.sample()
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0,0,0])
+        }
+        function test_navigation_transition_lock() {
+            const causes = ["page", "mode", "panel", "focus", "health", "workflow"]
+            for (let i = 0; i < causes.length; i++) {
+                init()
+                app.session.enter("remote"); app.session.mode = "navigation"; app.session.openPanel("")
+                fixtureRemote.navigationRunning = true
+                fixtureRemote.navigationSafetyReleased = true
+                fixtureRemote.workflowChanged()
+                const count = fixtureRemote.navigationLockCount
+                if (causes[i] === "page") app.session.navigate("home")
+                if (causes[i] === "mode") app.session.selectMode("remote")
+                if (causes[i] === "panel") app.session.openPanel("camera")
+                if (causes[i] === "focus") app.appActive = false
+                if (causes[i] === "health") fixtureRemote.healthy = false
+                if (causes[i] === "workflow") fixtureRemote.workflowConnected = false
+                compare(fixtureRemote.navigationLockCount, count + 1, causes[i])
+                compare(fixtureRemote.releaseRequested, false)
+                fixtureRemote.navigationSafetyReleased = false; fixtureRemote.workflowChanged()
+                fixtureRemote.navigationSafetyReleased = true; fixtureRemote.workflowChanged()
+                compare(fixtureRemote.navigationLockCount, count + 2, "late release must be locked again")
+            }
+        }
+        function test_map_palette_follows_night_mode() {
+            const names = ["mapBackground", "mapGrid", "mapPoint", "mapScan", "mapPath",
+                           "mapGoal", "mapGridUnknown", "mapGridOccupied", "mapGridFree"]
+            function verifyPalette(map) {
+                verify(map !== null)
+                PilotPreferences.nightMode = true
+                const night = map.mapBackground.toString()
+                for (const name of names)
+                    compare(map[name].toString(), RemoteTheme[name].toString(), name)
+                PilotPreferences.nightMode = false
+                verify(map.mapBackground.toString() !== night, "map background should change")
+                for (const name of names)
+                    compare(map[name].toString(), RemoteTheme[name].toString(), name)
+                PilotPreferences.nightMode = true
+                compare(map.mapBackground.toString(), night, "switching back restores the palette")
+            }
+
+            app.session.enter("remote"); app.session.mode = "mapping"; app.session.openPanel("")
+            verifyPalette(findChild(app, "operationMap"))
+            app.session.navigate("maps")
+            verifyPalette(findChild(app, "libraryMap"))
+            app.session.savedRecord = {host:"test-host",path:"/test/palette.pcd",name:"palette",date:"2026-11-14",points:[0,0,0,1,1,1],stride:3}
+            app.session.enter("remote"); app.session.mode = "mapping"; app.session.openPanel("save")
+            verifyPalette(findChild(app, "savedMap"))
+
+            // Legacy pages are loaded from test-only copies, so their imports
+            // and the same theme bindings are checked without shipping them.
+            for (const entry of [["MappingPage.qml", "legacyMappingMap"],
+                                 ["NavigationPage.qml", "legacyNavigationMap"]]) {
+                const component = Qt.createComponent(entry[0])
+                compare(component.status, Component.Ready, component.errorString())
+                const page = component.createObject(app, {remote: fixtureRemote, visible: false})
+                verify(page !== null, component.errorString())
+                verifyPalette(findChild(page, entry[1]))
+                page.destroy()
+            }
+        }
+        function test_handover_address_setting() {
+            app.session.navigate("settings")
+            app.session.settingsTab = "connection"
+            tryVerify(() => findChild(app, "handoverHostField") !== null)
+            const field = findChild(app, "handoverHostField")
+            const save = findChild(app, "saveConnection")
+            field.text = "10.0.0.5"
+            mouseClick(save)
+            compare(fixtureRemote.handoverHostOverride, "10.0.0.5")
+            compare(app.handover.host, "10.0.0.5")
+            field.text = "http://bad/path"
+            mouseClick(save)
+            compare(fixtureRemote.handoverHostOverride, "10.0.0.5")
+            field.text = ""
+            mouseClick(save)
+            compare(fixtureRemote.handoverHostOverride, "")
+            compare(app.handover.host, fixtureRemote.videoHost)
+        }
+        function test_arm_mode_locks_motion_and_limits_preview_lifetime() {
+            ready()
+            fixturePlatform.leftStickY = -0.5
+            fixturePlatform.sample()
+            verify(app.session.canDrive)
+            app.session.selectMode("arm")
+            compare(app.session.mode, "arm")
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion[0], 0)
+            verify(app.handover.running)
+            verify(findChild(app, "handoverVideo") !== null)
+            verify(!findChild(app, "handoverVideo").showErrorOverlay)
+            verify(!findChild(app, "handoverVideo").showLoadingIndicator)
+            const stopButton = findChild(app, "stopButton")
+            compare(stopButton.text, "停止不可用")
+            verify(!stopButton.enabled, "disconnected fixture has no arm control session")
+            const stopCount = fixtureRemote.estopCount
+            mouseClick(stopButton)
+            compare(fixtureRemote.estopCount, stopCount)
+            capture("handover-disconnected")
+            PilotPreferences.nightMode = false
+            capture("handover-disconnected-day")
+            app.appActive = false
+            verify(!app.handover.running)
+            app.appActive = true
+            verify(app.handover.running)
+            app.session.selectMode("remote")
+            verify(!app.handover.running)
+            verify(!app.session.canDrive, "returning requires a fresh neutral sample")
+            compare(findChild(app, "stopButton").text, "阻尼停止")
+            verify(findChild(app, "stopButton").enabled, "remote stop stays enabled")
+        }
+        function test_map_angles_follow_mode() {
+            app.session.enter("remote"); app.session.mode = "mapping"; app.session.openPanel("")
+            const map = findChild(app, "operationMap")
+            verify(map !== null)
+            map.orbitYaw = 80; map.orbitPitch = 62
+            compare(map.viewYaw, 80)
+            app.session.mode = "navigation"
+            compare(map.viewYaw, 0); compare(map.viewPitch, 0)
+            app.session.mode = "mapping"
+            compare(map.viewYaw, 80); compare(map.viewPitch, 62)
+        }
+        function test_preview_swap_preserves_mode_and_player() {
+            app.session.enter("remote"); app.session.openPanel("")
+            const map=findChild(app,"operationMap")
+            const video=findChild(app,"operationVideo")
+            const button=findChild(app,"swapViews")
+            verify(map !== null && video !== null && button !== null)
+            const modes=["remote","mapping","navigation"]
+            for(let i=0;i<modes.length;i++) {
+                app.session.mode = modes[i] // Exercise retained map rendering with a test fixture.
+                const mapWasMain=modes[i] !== "remote"
+                compare(map.width > video.width,mapWasMain)
+                mouseClick(button,24,24)
+                compare(map.width > video.width,!mapWasMain)
+                compare(app.session.mode,modes[i])
+                compare(findChild(app,"operationVideo"),video)
+                compare(findChild(app,"operationMap"),map)
+                mouseClick(button,24,24)
+                compare(map.width > video.width,mapWasMain)
+            }
+        }
+        function test_hold_fires_once_per_gesture() {
+            holdFixture.visible = true
+            mousePress(holdFixture, 120, 30)
+            wait(140)
+            compare(holdSpy.count, 1)
+            mouseMove(holdFixture, -20, 30)
+            mouseMove(holdFixture, 120, 30)
+            wait(140)
+            compare(holdSpy.count, 1)
+            mouseRelease(holdFixture, 120, 30)
+            compare(holdSpy.count, 1)
+            holdSpy.clear()
+            mousePress(holdFixture, 120, 30)
+            wait(30)
+            mouseRelease(holdFixture, 120, 30)
+            wait(140)
+            compare(holdSpy.count, 0, "short press must not trigger")
+            mousePress(holdFixture, 120, 30)
+            holdFixture.enabled = false
+            wait(140)
+            compare(holdSpy.count, 0, "disabled hold must cancel")
+            mouseRelease(holdFixture, 120, 30)
+        }
+        function test_map_archive_transaction() {
+            const data={host:"test-host",path:"/test/map.pcd",name:"测试地图",date:"2026-11-14",points:[0,0,0,1,1,1],stride:3}
+            verify(archive.record(data))
+            const id=archive.selected.id
+            const count=archive.entries.length
+            verify(archive.record(data))
+            compare(archive.entries.length,count)
+            verify(archive.rename(id,"新名称"))
+            compare(archive.selected.name,"新名称")
+            verify(!archive.rename(id,"  "))
+            verify(archive.remove(id))
+            compare(archive.entries.length,count-1)
+        }
+        function test_direct_entry_and_lock_reasons() {
+            fixtureRemote.estopped = false
+            for (const mode of ["remote", "arm"]) {
+                app.session.navigate("home")
+                app.session.enter(mode)
+                compare(app.session.page, "operation")
+                compare(app.session.mode, mode)
+                compare(app.session.panel, "")
+                compare(fixtureRemote.lastMotion, [0, 0, 0])
+                fixturePlatform.sample()
+                if (mode === "remote") verify(app.session.canDrive)
+                else verify(!app.session.canDrive)
+            }
+            app.session.enter("remote")
+            app.session.toggleRemoteControlLock()
+            verify(app.session.remoteControlLocked)
+            fixturePlatform.gamepadConnected = false
+            verify(!app.session.canDrive)
+            fixturePlatform.gamepadConnected = true
+            fixturePlatform.leftStickY = 0.5
+            app.session.toggleRemoteControlLock()
+            verify(!app.session.remoteControlLocked)
+            verify(!app.session.canDrive)
+            compare(fixtureRemote.lastMotion, [0, 0, 0])
+        }
+        function test_render_all_screens() {
+            wait(2600) // Let the temporary unavailable notice from earlier tests expire.
+            capture("01-home")
+            const enterButton = findChild(app, "homeEnter")
+            verify(enterButton !== null)
+            mouseClick(enterButton, enterButton.width / 2, enterButton.height / 2)
+            compare(app.session.page, "operation")
+            compare(app.session.mode, "remote")
+            compare(app.session.panel, "")
+            capture("18-waiting-neutral")
+            fixturePlatform.sample()
+            verify(app.session.canDrive)
+            app.session.toggleRemoteControlLock()
+            capture("17-motion-locked")
+            app.session.toggleRemoteControlLock()
+            fixturePlatform.sample()
+            capture("02-remote")
+            const panels=["actions","speed","camera","alert"]
+            const names=["12-actions","13-speed","14-camera","15-alert"]
+            for(let i=0;i<panels.length;i++){app.session.openPanel(panels[i]);capture(names[i])}
+            app.session.openPanel("")
+            app.session.navigate("health");capture("05-health")
+            app.session.navigate("maps");capture("06-map-library")
+            app.session.navigate("settings")
+            const tabs=["connection","controls","display","about"]
+            const tabnames=["07-connection","08-controls","09-display","10-about"]
+            for(let j=0;j<tabs.length;j++){app.session.settingsTab=tabs[j];capture(tabnames[j])}
+            app.session.settingsTab="controls"
+            const otherControls = findChild(app, "controlsOther")
+            verify(otherControls !== null)
+            mouseClick(otherControls)
+            capture("28-controls-other")
+            mouseClick(findChild(app, "controlsSticks"))
+            PilotPreferences.nightMode=false;app.session.settingsTab="display";capture("19-day-theme")
+            PilotPreferences.nightMode=true
+            fixtureRemote.mappingSaved({host:"test-host",path:"/test/session.pcd",name:"测试保存地图",date:"2026-11-14",points:[0,0,0,1,1,1],stride:3})
+            verify(app.session.mode !== "mapping")
+            app.session.navigate("home")
+            fixtureRemote.battery=20;capture("21-battery-low")
+            fixtureRemote.battery=8;capture("22-battery-critical")
+            fixtureRemote.battery=-1;capture("23-battery-unknown")
+            fixtureRemote.battery=100;capture("24-battery-full")
+            fixtureRemote.battery=82
+            PilotPreferences.nightMode=false;capture("25-home-day")
+            app.session.navigate("settings");app.session.settingsTab="controls";capture("27-controls-day")
+            mouseClick(findChild(app, "controlsOther"));capture("28-controls-other-day")
+            mouseClick(findChild(app, "controlsSticks"))
+
+            // Repeat the operation and management views with the same fixture in day mode.
+            app.session.navigate("home")
+            fixtureRemote.estopped=false; fixtureRemote.telemetryChanged()
+            app.session.enter("remote")
+            capture("18-waiting-neutral-day")
+            app.session.toggleRemoteControlLock()
+            capture("17-motion-locked-day")
+            app.session.toggleRemoteControlLock()
+            fixturePlatform.sample()
+            capture("02-remote-day")
+            const dayNames=["12-actions-day","13-speed-day","14-camera-day","15-alert-day"]
+            for(let k=0;k<panels.length;k++){app.session.openPanel(panels[k]);capture(dayNames[k])}
+            app.session.openPanel("")
+            app.session.navigate("health");capture("05-health-day")
+            app.session.navigate("maps");capture("06-map-library-day")
+            app.session.navigate("settings")
+            const dayTabs=["07-connection-day","08-controls-day","09-display-day","10-about-day"]
+            for(let m=0;m<tabs.length;m++){app.session.settingsTab=tabs[m];capture(dayTabs[m])}
+            fixtureRemote.mappingSaved({host:"test-host",path:"/test/day-session.pcd",name:"测试保存地图",date:"2026-11-14",points:[0,0,0,1,1,1],stride:3})
+            verify(app.session.mode !== "mapping")
+            app.session.navigate("home")
+            fixtureRemote.battery=20;capture("21-battery-low-day")
+            fixtureRemote.battery=8;capture("22-battery-critical-day")
+            fixtureRemote.battery=-1;capture("23-battery-unknown-day")
+            fixtureRemote.battery=100;capture("24-battery-full-day")
+            PilotPreferences.nightMode=true
+        }
+    }
+}

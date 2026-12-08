@@ -29,6 +29,8 @@ GatewayConfig parseGatewayConfig(int argc, char **argv)
     config.token = environmentValue("DUOJIN_REMOTE_TOKEN");
     config.localIp = environmentValue("DUOJIN_SDK_LOCAL_IP");
     config.programCatalog = environmentValue("DUOJIN_PROGRAM_CATALOG");
+    config.batterySerialDevice = environmentValue("DUOJIN_BATTERY_SERIAL_DEVICE");
+    config.mappingNavigationEnabled = environmentValue("DUOJIN_ENABLE_MAPPING_NAVIGATION") == "1";
     config.valveRelayAddress = environmentValue("DUOJIN_VALVE_RELAY_ADDRESS");
     config.valveRelayToken = environmentValue("DUOJIN_VALVE_RELAY_TOKEN");
     const std::string configuredValveRelayPort = environmentValue(
@@ -59,6 +61,8 @@ GatewayConfig parseGatewayConfig(int argc, char **argv)
             config.robotIp = value;
         else if (argument == "--token")
             config.token = value;
+        else if (argument == "--battery-serial-device")
+            config.batterySerialDevice = value;
         else if (argument == "--program-catalog")
             config.programCatalog = value;
         else if (argument == "--workflow-bridge-address")
@@ -85,8 +89,6 @@ GatewayConfig parseGatewayConfig(int argc, char **argv)
         config.valveRelayAddress = config.robotIp;
     if (config.valveRelayToken.empty())
         config.valveRelayToken = config.token;
-    if (config.valveRelayToken.size() < 16)
-        throw std::runtime_error("valve relay token must contain at least 16 characters");
     return config;
 }
 
@@ -95,7 +97,7 @@ std::string gatewayUsage(const char *program)
     return std::string("Usage: ") + program
         + " --local-ip <dog-ip> [--local-port 43988] [--robot-ip 192.168.234.1]"
           " [--listen-address 0.0.0.0] [--listen-port 46000] [--token <secret>]"
-          " [--program-catalog <json>] [--workflow-bridge-address 127.0.0.1]"
+          " [--battery-serial-device <tty>] [--program-catalog <json>] [--workflow-bridge-address 127.0.0.1]"
           " [--workflow-bridge-port 46010] [--valve-relay-address <rk3588-ip>]"
           " [--valve-relay-port 46023] [--valve-relay-token <secret>]";
 }

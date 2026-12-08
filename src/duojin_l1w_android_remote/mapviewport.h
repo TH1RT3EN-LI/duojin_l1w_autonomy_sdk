@@ -1,17 +1,30 @@
 #pragma once
 
 #include <QByteArray>
+#include <QColor>
 #include <QImage>
 #include <QPointF>
 #include <QQuickPaintedItem>
+#include <QMatrix4x4>
 #include <QVariantList>
 #include <QVector3D>
 #include <QtQml/qqmlregistration.h>
+
+class RobotMeshViewport;
 
 class MapViewport : public QQuickPaintedItem
 {
     Q_OBJECT
     QML_ELEMENT
+    Q_PROPERTY(QColor mapBackground READ mapBackground WRITE setMapBackground NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapGrid READ mapGrid WRITE setMapGrid NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapPoint READ mapPoint WRITE setMapPoint NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapScan READ mapScan WRITE setMapScan NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapPath READ mapPath WRITE setMapPath NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapGoal READ mapGoal WRITE setMapGoal NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapGridUnknown READ mapGridUnknown WRITE setMapGridUnknown NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapGridOccupied READ mapGridOccupied WRITE setMapGridOccupied NOTIFY paletteChanged)
+    Q_PROPERTY(QColor mapGridFree READ mapGridFree WRITE setMapGridFree NOTIFY paletteChanged)
     Q_PROPERTY(QByteArray gridData READ gridData WRITE setGridData NOTIFY mapChanged)
     Q_PROPERTY(int gridWidth READ gridWidth WRITE setGridWidth NOTIFY mapChanged)
     Q_PROPERTY(int gridHeight READ gridHeight WRITE setGridHeight NOTIFY mapChanged)
@@ -44,6 +57,15 @@ public:
     explicit MapViewport(QQuickItem *parent = nullptr);
     void paint(QPainter *painter) override;
 
+    QColor mapBackground() const { return m_mapBackground; }
+    QColor mapGrid() const { return m_mapGrid; }
+    QColor mapPoint() const { return m_mapPoint; }
+    QColor mapScan() const { return m_mapScan; }
+    QColor mapPath() const { return m_mapPath; }
+    QColor mapGoal() const { return m_mapGoal; }
+    QColor mapGridUnknown() const { return m_mapGridUnknown; }
+    QColor mapGridOccupied() const { return m_mapGridOccupied; }
+    QColor mapGridFree() const { return m_mapGridFree; }
     QByteArray gridData() const { return m_gridData; }
     int gridWidth() const { return m_gridWidth; }
     int gridHeight() const { return m_gridHeight; }
@@ -71,6 +93,15 @@ public:
     double viewPitch() const { return m_viewPitch; }
     bool interactionActive() const { return m_interactionActive; }
 
+    void setMapBackground(const QColor &value);
+    void setMapGrid(const QColor &value);
+    void setMapPoint(const QColor &value);
+    void setMapScan(const QColor &value);
+    void setMapPath(const QColor &value);
+    void setMapGoal(const QColor &value);
+    void setMapGridUnknown(const QColor &value);
+    void setMapGridOccupied(const QColor &value);
+    void setMapGridFree(const QColor &value);
     void setGridData(const QByteArray &value);
     void setGridWidth(int value);
     void setGridHeight(int value);
@@ -102,6 +133,7 @@ public:
     Q_INVOKABLE void resetView();
 
 signals:
+    void paletteChanged();
     void mapChanged();
     void geometryChanged();
     void poseChanged();
@@ -110,6 +142,8 @@ signals:
     void interactionActiveChanged();
 
 private:
+    friend class RobotMeshViewport;
+    void prepareProjection();
     void rebuildGridImage();
     void updateBounds();
     QPointF worldToView(const QPointF &world) const;
@@ -118,6 +152,18 @@ private:
     static QVector<QVector3D> decodeCloud(const QVariantList &values, int stride);
     static QVector<QPointF> decodePath(const QVariantList &values);
 
+    RobotMeshViewport *m_robotMeshViewport = nullptr;
+    bool m_gpuRobotEnabled = false;
+
+    QColor m_mapBackground{QStringLiteral("#09121B")};
+    QColor m_mapGrid{QStringLiteral("#68899E")};
+    QColor m_mapPoint{QStringLiteral("#CD7E95A6")};
+    QColor m_mapScan{QStringLiteral("#63F4DF")};
+    QColor m_mapPath{QStringLiteral("#4AA3FF")};
+    QColor m_mapGoal{QStringLiteral("#FFB454")};
+    QColor m_mapGridUnknown{QStringLiteral("#CD0D1721")};
+    QColor m_mapGridOccupied{QStringLiteral("#6F8191")};
+    QColor m_mapGridFree{QStringLiteral("#D223313E")};
     QByteArray m_gridData;
     QImage m_gridImage;
     int m_gridWidth = 0;

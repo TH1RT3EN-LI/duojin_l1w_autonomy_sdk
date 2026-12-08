@@ -78,10 +78,6 @@ Item {
     Connections {
         target: root.platform
         function onGamepadChanged() { root.updateMotion() }
-        function onValveToggleRequested() {
-            if (root.active)
-                root.remote.toggleValve()
-        }
     }
 
     VideoPanel {
@@ -97,8 +93,8 @@ Item {
                 : root.cameraMode === "d435Infra1" ? root.remote.d435Infra1Url
                 : root.cameraMode === "d435Infra2" ? root.remote.d435Infra2Url
                 : root.cameraMode === "d435PointCloud" ? root.remote.d435PointCloudUrl
-                : root.cameraMode === "thermal" ? root.remote.thermalCameraUrl
                 : root.remote.d435RgbUrl
+        hardwareSource: root.cameraMode === "mono" ? root.remote.monoRelayUrl : source
         // Keep exactly one selected stream alive, and only during an authenticated
         // control session on the visible remote page.
         running: root.active && root.remote.connected
@@ -131,17 +127,6 @@ Item {
         forwardSpeed: root.effectiveForwardSpeed
         lateralSpeed: root.effectiveLateralSpeed
         yawSpeed: root.effectiveYawSpeed
-    }
-
-    ValveSwitch {
-        anchors.horizontalCenter: speedDashboard.horizontalCenter
-        anchors.top: speedDashboard.bottom
-        anchors.topMargin: 16
-        z: 10
-        enabled: root.active && root.remote.connected
-        valveOpen: root.remote.valveOpen
-        commandPending: root.remote.valveCommandPending
-        onToggleRequested: root.remote.toggleValve()
     }
 
     MouseArea {

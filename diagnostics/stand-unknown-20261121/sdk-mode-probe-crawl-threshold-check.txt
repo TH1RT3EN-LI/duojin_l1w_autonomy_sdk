@@ -1,0 +1,18 @@
+raw=0 action=stand rc=0 target_mode=1
+raw=0 action=move_zero rc=12295 target_mode=0
+raw=1 action=stand rc=0 target_mode=1
+raw=1 action=move_zero rc=0 target_mode=18
+raw=3 action=stand rc=0 target_mode=1
+raw=3 action=move_zero rc=0 target_mode=18
+raw=18 action=stand rc=0 target_mode=1
+raw=18 action=move_zero rc=0 target_mode=18
+raw=51 action=stand rc=0 target_mode=1
+raw=51 action=move_zero rc=12295 target_mode=0
+raw=18 action=lie_down rc=0 target_mode=51
+raw=18 action=crawl_zero rc=0 target_mode=18 action_id=17
+raw=18 action=passive rc=0 target_mode=0
+robot is runing, can't transition to standUp
+robot is runing, can't transition to lieDown
+Cannot transition to 'move' state: must transition to 'standUp' first.
+Cannot transition to 'move' state: must transition to 'standUp' first.
+sdk_mode_probe: /home/jszr/dpilot-sdk-audit-20261121/sdk_mode_probe.cpp:56: int main(int, char**): Assertion `crawl(object,0,0,0)==0x3007' failed.

@@ -14,12 +14,13 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: RemoteTheme.radiusM
-        color: "#09121B"
-        border.color: "#253746"
+        color: RemoteTheme.mapBackground
+        border.color: RemoteTheme.outline
         clip: true
 
-        MapViewport {
+        ThemedMapViewport {
             id: mapView
+            objectName: "legacyMappingMap"
             anchors.fill: parent
             anchors.margins: 2
             pointStride: root.remote.geometryPointStride
@@ -81,8 +82,8 @@ Item {
             width: 190
             height: controlColumn.implicitHeight + 20
             radius: RemoteTheme.radiusM
-            color: "#E916232E"
-            border.color: "#405466"
+            color: RemoteTheme.overlay
+            border.color: RemoteTheme.outline
 
             Column {
                 id: controlColumn
@@ -109,8 +110,8 @@ Item {
                     text: root.remote.mappingSaving ? qsTr("正在保存…")
                                                     : qsTr("长按保存并结束")
                     accent: RemoteTheme.success
-                    fillColor: "#263743"
-                    labelColor: "#F4FBFF"
+                    fillColor: RemoteTheme.surfaceRaised
+                    labelColor: RemoteTheme.textPrimary
                     enabled: root.remote.workflowConnected
                              && root.mapPointCount > 0
                              && !root.remote.mappingSaving
@@ -123,8 +124,8 @@ Item {
                     visible: root.remote.mappingRunning
                     text: qsTr("长按结束（不保存）")
                     accent: RemoteTheme.warning
-                    fillColor: "#263743"
-                    labelColor: "#F4FBFF"
+                    fillColor: RemoteTheme.surfaceRaised
+                    labelColor: RemoteTheme.textPrimary
                     enabled: !root.remote.mappingSaving
                     onTriggered: root.remote.stopMapping()
                 }

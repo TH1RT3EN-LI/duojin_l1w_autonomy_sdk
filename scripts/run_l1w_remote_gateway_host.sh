@@ -19,6 +19,12 @@ set -a
 source "${ENV_FILE}"
 set +a
 
+# The user service can start before NetworkManager has configured the SDK
+# address. The vendor SDK does not recover from an initial bind failure.
+python3 "${SCRIPT_DIR}/wait_l1w_gateway_network.py" \
+    "${DUOJIN_SDK_LOCAL_IP:?DUOJIN_SDK_LOCAL_IP is required}" \
+    "${DUOJIN_ROBOT_IP:-192.168.234.1}"
+
 set +u
 if [[ -f /opt/ros/humble/setup.bash ]]; then
     source /opt/ros/humble/setup.bash

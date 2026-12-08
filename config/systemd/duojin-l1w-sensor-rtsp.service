@@ -1,7 +1,6 @@
 [Unit]
-Description=DuoJin L1W on-demand D435 and thermal H.264 RTSP gateway
-After=network.target duojin-l1w-thermal.service
-Wants=duojin-l1w-thermal.service
+Description=DuoJin L1W on-demand D435 H.264 RTSP gateway
+After=network.target
 
 [Service]
 Type=simple

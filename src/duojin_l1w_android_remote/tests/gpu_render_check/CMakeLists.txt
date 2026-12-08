@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(gputest LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml OpenGL)
+add_executable(gputest main.cpp mapviewport.cpp mapviewport.h)
+target_link_libraries(gputest PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Qml Qt6::OpenGL)

@@ -13,6 +13,8 @@ struct GatewayConfig {
     std::string robotIp = "192.168.234.1";
     std::string token;
     std::string programCatalog;
+    std::string batterySerialDevice;
+    bool mappingNavigationEnabled = false;
     std::string workflowBridgeAddress = "127.0.0.1";
     std::uint16_t workflowBridgePort = 46010;
     std::string valveRelayAddress;

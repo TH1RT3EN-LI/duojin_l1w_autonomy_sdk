@@ -1,0 +1,15 @@
+[Unit]
+Description=A1Z dual D405 handover vision
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/a1z-handover
+ExecStart=/usr/bin/python3 -u %h/a1z-handover/scripts/start_handover.py --no-browser
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=control-group
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

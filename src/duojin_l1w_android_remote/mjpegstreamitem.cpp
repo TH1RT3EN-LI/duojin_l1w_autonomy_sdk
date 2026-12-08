@@ -21,7 +21,21 @@ MjpegStreamItem::MjpegStreamItem(QQuickItem *parent)
 {
     setAntialiasing(false);
     setOpaquePainting(true);
-    m_decodePool.setMaxThreadCount(1);
+    connect(&m_decoder, &QFutureWatcher<QImage>::finished, this, [this] {
+        const QImage decoded = m_decoder.result();
+        if (m_decodingGeneration == m_decodeGeneration && m_running && !decoded.isNull()) {
+            const bool firstFrame = m_frame.isNull();
+            m_frame = decoded;
+            m_frameClock.restart();
+            setError({});
+            if (firstFrame)
+                emit frameChanged();
+            update();
+        }
+        m_decodeBusy = false;
+        if (!m_pendingJpeg.isEmpty())
+            queueDecode(std::move(m_pendingJpeg));
+    });
     m_reconnectTimer.setSingleShot(true);
     m_reconnectTimer.setInterval(1000);
     connect(&m_reconnectTimer, &QTimer::timeout,
@@ -45,7 +59,6 @@ MjpegStreamItem::~MjpegStreamItem()
     ++m_decodeGeneration;
     m_pendingJpeg.clear();
     stopRequest();
-    m_decodePool.waitForDone();
 }
 
 void MjpegStreamItem::paint(QPainter *painter)
@@ -184,28 +197,12 @@ void MjpegStreamItem::queueDecode(QByteArray jpeg)
         return;
 
     m_decodeBusy = true;
-    QByteArray next = std::move(m_pendingJpeg);
-    const quint64 generation = m_decodeGeneration;
-    (void)QtConcurrent::run(&m_decodePool,
-                            [this, next = std::move(next), generation]() mutable {
-        QImage decoded = QImage::fromData(next, "JPEG");
-        QMetaObject::invokeMethod(this,
-                                  [this, decoded = std::move(decoded), generation]() mutable {
-            if (generation == m_decodeGeneration && m_running && !decoded.isNull()) {
-                const bool firstFrame = m_frame.isNull();
-                m_frame = std::move(decoded);
-                m_frameClock.restart();
-                setError({});
-                if (firstFrame)
-                    emit frameChanged();
-                update();
-            }
-            m_decodeBusy = false;
-            if (!m_pendingJpeg.isEmpty())
-                queueDecode(std::move(m_pendingJpeg));
-        }, Qt::QueuedConnection);
-    });
+    m_decodingGeneration = m_decodeGeneration;
+    m_decoder.setFuture(QtConcurrent::run([next = std::exchange(m_pendingJpeg, {})] {
+        return QImage::fromData(next, "JPEG");
+    }));
 }
+
 
 void MjpegStreamItem::setError(const QString &error)
 {

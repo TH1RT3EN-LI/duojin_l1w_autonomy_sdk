@@ -10,11 +10,6 @@ Rectangle {
         hideTimer.restart()
     }
 
-    function showValveOnly() {
-        message = qsTr("阀门仅可在控制页面操作")
-        hideTimer.restart()
-    }
-
     visible: message.length > 0
     width: 390
     height: 48

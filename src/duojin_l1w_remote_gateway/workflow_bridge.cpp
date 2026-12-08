@@ -62,7 +62,7 @@ bool WorkflowBridge::enqueueCommand(std::string message, std::uint64_t session)
 bool WorkflowBridge::sendCommand(std::string message)
 {
     std::lock_guard lock(m_mutex);
-    if (!m_connected.load())
+    if (!m_connected.load() || m_updateOverflow)
         return false;
     return enqueueCommand(std::move(message), m_session);
 }
@@ -73,7 +73,7 @@ bool WorkflowBridge::sendCommandAfter(std::string message,
     std::lock_guard lock(m_mutex);
     const std::uint64_t target = m_connected.load() && m_session > previousSession
         ? m_session : std::max(m_session + 1, previousSession + 1);
-    return enqueueCommand(std::move(message), target);
+    return !m_updateOverflow && enqueueCommand(std::move(message), target);
 }
 
 std::vector<std::string> WorkflowBridge::takeUpdates()
@@ -82,9 +82,25 @@ std::vector<std::string> WorkflowBridge::takeUpdates()
     std::vector<std::string> result;
     result.reserve(m_updates.size());
     while (!m_updates.empty()) {
-        result.push_back(std::move(m_updates.front()));
+        auto &update = m_updates.front();
+        if (update.snapshot) {
+            const auto snapshot = m_snapshots.find(update.type);
+            if (snapshot != m_snapshots.end())
+                result.push_back(snapshot->second);
+        } else {
+            result.push_back(std::move(update.message));
+        }
         m_updates.pop_front();
     }
+    m_reliableUpdateCount = 0;
+    return result;
+}
+
+bool WorkflowBridge::takeUpdateOverflow()
+{
+    std::lock_guard lock(m_mutex);
+    const bool result = m_updateOverflow;
+    m_updateOverflow = false;
     return result;
 }
 
@@ -136,6 +152,7 @@ void WorkflowBridge::run()
             ++m_session;
             m_receiveBuffer.clear();
             m_updates.clear();
+            m_reliableUpdateCount = 0;
             m_snapshots.clear();
             m_connected.store(true);
         }
@@ -185,6 +202,7 @@ void WorkflowBridge::run()
             }
             m_receiveBuffer.clear();
             m_updates.clear();
+            m_reliableUpdateCount = 0;
             m_snapshots.clear();
         }
     }
@@ -217,8 +235,11 @@ void WorkflowBridge::readSocket(int socket)
             m_receiveBuffer.erase(0, newline + 1);
         }
     }
-    for (auto &line : lines)
+    for (auto &line : lines) {
         processLine(std::move(line));
+        if (!m_connected.load())
+            break;
+    }
 }
 
 void WorkflowBridge::processLine(std::string line)
@@ -236,11 +257,30 @@ void WorkflowBridge::processLine(std::string line)
     std::lock_guard lock(m_mutex);
     if (type == "workflow_state" || type == "workflow_map"
         || type == "workflow_geometry") {
-        m_snapshots[type] = line;
+        m_snapshots[type] = std::move(line);
+        // Keep only the newest pending frame of each snapshot type while
+        // preserving the order of non-replaceable acknowledgements.
+        for (auto it = m_updates.begin(); it != m_updates.end();) {
+            if (it->snapshot && it->type == type)
+                it = m_updates.erase(it);
+            else
+                ++it;
+        }
+        m_updates.push_back({type, {}, true});
+        return;
     }
-    if (m_updates.size() >= 64)
-        m_updates.pop_front();
-    m_updates.push_back(std::move(line));
+    // Never silently evict an acknowledgement. If a consumer cannot keep up,
+    // stop accepting commands and force the control session to reset.
+    if (m_reliableUpdateCount >= 64 || line.size() > 65536) {
+        m_updates.clear();
+        m_reliableUpdateCount = 0;
+        m_snapshots.clear();
+        m_updateOverflow = true;
+        m_connected.store(false);
+        return;
+    }
+    m_updates.push_back({type, std::move(line), false});
+    ++m_reliableUpdateCount;
 }
 
 bool WorkflowBridge::writeCommand(int socket, const std::string &message)

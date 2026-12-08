@@ -177,11 +177,6 @@ Item {
             onClicked: root.cameraModeRequested("depth")
         }
 
-        CameraModeButton {
-            text: qsTr("THERM")
-            selected: root.cameraMode === "thermal"
-            onClicked: root.cameraModeRequested("thermal")
-        }
     }
 
 }

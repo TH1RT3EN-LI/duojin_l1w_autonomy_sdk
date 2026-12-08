@@ -2,11 +2,11 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QImage>
 #include <QNetworkAccessManager>
 #include <QPointer>
 #include <QQuickPaintedItem>
-#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
@@ -58,10 +58,11 @@ private:
     QUrl m_source;
     QByteArray m_buffer;
     QImage m_frame;
-    QThreadPool m_decodePool;
+    QFutureWatcher<QImage> m_decoder;
     QByteArray m_pendingJpeg;
     QString m_errorString;
     quint64 m_decodeGeneration = 0;
+    quint64 m_decodingGeneration = 0;
     bool m_decodeBusy = false;
     bool m_running = false;
 };

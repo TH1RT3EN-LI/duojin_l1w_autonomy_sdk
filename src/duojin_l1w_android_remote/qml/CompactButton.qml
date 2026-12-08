@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import DuoJin.L1W.Remote
 
 Button {
     id: root

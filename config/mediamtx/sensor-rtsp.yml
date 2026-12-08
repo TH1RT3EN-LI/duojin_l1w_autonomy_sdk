@@ -25,9 +25,15 @@ pathDefaults:
   runOnDemandCloseAfter: 1s
 
 paths:
+  mono:
+    source: rtsp://192.168.234.1:8554/test
+    sourceOnDemand: yes
+    sourceOnDemandStartTimeout: 10s
+    sourceOnDemandCloseAfter: 5s
+    rtspTransport: tcp
+    runOnDemand: ""
   d435-color:
   d435-depth:
   d435-ir1:
   d435-ir2:
   d435-pointcloud:
-  thermal:

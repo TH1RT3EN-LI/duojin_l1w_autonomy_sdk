@@ -14,22 +14,16 @@ Rectangle {
     function connectGateway() {
         if (root.remote.connectionRequested)
             root.remote.disconnectGateway()
-        root.remote.connectGateway()
-    }
-
-    Connections {
-        target: root.platform
-        function onWifiChanged() {
-            if (!root.platform.dogHotspotConnected && root.remote.connectionRequested)
-                root.remote.disconnectGateway()
-        }
+        if (root.remote.saveConnectionSettings(hostField.text, Number(portField.text), tokenField.text,
+                                               videoHostField.text))
+            root.remote.connectGateway()
     }
 
     RowLayout {
         anchors.centerIn: parent
         width: 1050
-        height: 390
-        spacing: 90
+        height: 590
+        spacing: 60
 
         ColumnLayout {
             Layout.preferredWidth: 460
@@ -42,21 +36,19 @@ Rectangle {
                 Layout.preferredWidth: 300
                 Layout.preferredHeight: 300
                 Layout.alignment: Qt.AlignHCenter
-                source: "assets/branding/app-logo.png"
+                source: PilotPreferences.nightMode ? "assets/branding/duojin-logo-light.svg" : "assets/branding/duojin-logo-dark.svg"
                 sourceSize: Qt.size(600, 600)
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
-                Accessible.name: qsTr("PawPilot 标志")
+                Accessible.name: qsTr("DPilot 标志")
             }
 
-            Image {
-                Layout.preferredWidth: 290
-                Layout.preferredHeight: 68
+            Text {
                 Layout.alignment: Qt.AlignHCenter
-                source: "assets/branding/pawpilot-wordmark.svg"
-                sourceSize: Qt.size(580, 136)
-                fillMode: Image.PreserveAspectFit
-                Accessible.name: qsTr("PawPilot")
+                text: qsTr("DPilot")
+                color: RemoteTheme.textPrimary
+                font.pixelSize: 40
+                font.weight: Font.DemiBold
             }
 
             Item { Layout.fillHeight: true }
@@ -89,7 +81,7 @@ Rectangle {
                     text: root.platform.wifiSsid.length > 0
                           ? root.platform.wifiSsid : "—"
                     textFormat: Text.PlainText
-                    color: root.platform.dogHotspotConnected
+                    color: root.platform.wifiConnected
                            ? RemoteTheme.textPrimary : RemoteTheme.textTertiary
                     font.pixelSize: 27
                     font.weight: Font.DemiBold
@@ -101,9 +93,61 @@ Rectangle {
                     Layout.preferredWidth: 12
                     Layout.preferredHeight: 12
                     radius: 6
-                    color: root.platform.dogHotspotConnected
+                    color: root.platform.wifiConnected
                            ? RemoteTheme.success : RemoteTheme.outline
                     Accessible.ignored: true
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("网关"); font.pixelSize: 20 }
+                TextField {
+                    id: hostField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    font.pixelSize: 20
+                    placeholderText: qsTr("网关地址")
+                    text: root.remote.gatewayHost
+                    selectByMouse: true
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("D435"); font.pixelSize: 20 }
+                TextField {
+                    id: videoHostField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    font.pixelSize: 20
+                    placeholderText: qsTr("NX 视频地址")
+                    text: root.remote.videoHost
+                    selectByMouse: true
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("端口"); font.pixelSize: 20 }
+                TextField {
+                    id: portField
+                    Layout.preferredWidth: 110
+                    Layout.preferredHeight: 58
+                    font.pixelSize: 20
+                    placeholderText: qsTr("端口")
+                    text: String(root.remote.gatewayPort)
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 1; top: 65535 }
+                }
+                Label { text: qsTr("令牌"); font.pixelSize: 20 }
+                TextField {
+                    id: tokenField
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    font.pixelSize: 20
+                    placeholderText: qsTr("控制令牌")
+                    text: root.remote.token
+                    echoMode: TextInput.Password
+                    selectByMouse: true
                 }
             }
 
@@ -113,7 +157,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 70
                 focusPolicy: Qt.StrongFocus
-                enabled: root.platform.dogHotspotConnected
+                enabled: true
                 text: root.remote.connectionRequested && root.remote.lastError.length === 0
                       ? qsTr("取消连接")
                       : root.remote.lastError.length > 0 ? qsTr("重新连接") : qsTr("连接")
@@ -126,7 +170,7 @@ Rectangle {
 
                 contentItem: Text {
                     text: connectButton.text
-                    color: connectButton.enabled ? "#FFFFFF" : RemoteTheme.textTertiary
+                    color: connectButton.enabled ? RemoteTheme.primaryText : RemoteTheme.textTertiary
                     font.pixelSize: 22
                     font.weight: Font.Bold
                     horizontalAlignment: Text.AlignHCenter

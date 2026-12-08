@@ -16,7 +16,14 @@ docker build \
     --tag "${IMAGE}" \
     "${REPOSITORY_ROOT}"
 
+serial_args=()
+if [[ -n "${DUOJIN_BATTERY_SERIAL_DEVICE:-}" ]]; then
+    serial_args+=(--device "${DUOJIN_BATTERY_SERIAL_DEVICE}:${DUOJIN_BATTERY_SERIAL_DEVICE}:r"
+                  --env "DUOJIN_BATTERY_SERIAL_DEVICE=${DUOJIN_BATTERY_SERIAL_DEVICE}")
+fi
+
 docker run --rm \
+    "${serial_args[@]}" \
     --network host \
     --env-file "${ENV_FILE}" \
     "${IMAGE}"

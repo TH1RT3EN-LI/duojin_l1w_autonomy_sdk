@@ -11,10 +11,8 @@ find_package(sensor_msgs REQUIRED)
 find_package(realsense2 QUIET)
 
 add_executable(l1w_depth_mjpeg_server src/depth_mjpeg_server.cpp)
-add_executable(l1w_thermal_mjpeg_server src/thermal_mjpeg_server.cpp)
 ament_target_dependencies(l1w_depth_mjpeg_server rclcpp sensor_msgs)
 target_link_libraries(l1w_depth_mjpeg_server JPEG::JPEG)
-target_link_libraries(l1w_thermal_mjpeg_server JPEG::JPEG)
 if(realsense2_FOUND)
     target_link_libraries(l1w_depth_mjpeg_server realsense2::realsense2)
     target_compile_definitions(l1w_depth_mjpeg_server PRIVATE DUOJIN_HAS_REALSENSE2=1)
@@ -22,7 +20,6 @@ endif()
 
 install(TARGETS
     l1w_depth_mjpeg_server
-    l1w_thermal_mjpeg_server
     DESTINATION lib/${PROJECT_NAME}
 )
 install(PROGRAMS scripts/l1w_camera_mjpeg_gateway.py DESTINATION lib/${PROJECT_NAME})

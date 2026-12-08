@@ -1,0 +1,14 @@
+[Unit]
+Description=DPilot handover preview and authenticated gripper relay
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=-%h/zsibot_roamerx_lite/config/l1w-remote-gateway.env
+ExecStart=/usr/bin/python3 %h/.local/lib/dpilot/dpilot_handover_readonly_proxy.py --bind 192.168.234.234 --port 8765 --upstream-port 8765 --gripper-state-file %h/.config/dpilot/gripper-command-uncertain --arm-socket %h/a1z-handover/run/a1z-start.sock
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

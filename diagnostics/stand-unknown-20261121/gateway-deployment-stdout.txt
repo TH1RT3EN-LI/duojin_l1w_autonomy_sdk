@@ -1,0 +1,21 @@
+{
+  "previous_binary": "/home/jszr/dpilot-action-results-20261121/build/duojin_l1w_remote_gateway",
+  "previous_sha256": "3b0a07022c9d01d10fbfc6de11eb75429206eea5c742db63035c61113a59fadf",
+  "binary": "/home/jszr/dpilot-state-fix-20261121/build/duojin_l1w_remote_gateway",
+  "sha256": "056ff287e0cb9af2cb28b99ceb0bf06790338a8cb4a66d126540ea1827abfe8b",
+  "preflight": {
+    "control_mode": 0,
+    "sdk_connected": true,
+    "estopped": true,
+    "motion_mode": "normal",
+    "crawl_session_active": null,
+    "lie_down_active": null,
+    "action_status": "soft_estop_accepted",
+    "error": ""
+  },
+  "dropin": "/home/jszr/.config/systemd/user/duojin-l1w-remote-gateway.service.d/70-dpilot-state.conf",
+  "running": {
+    "10426": "/home/jszr/dpilot-state-fix-20261121/build/duojin_l1w_remote_gateway"
+  },
+  "service": "NRestarts=0\nActiveState=active\nSubState=running\n"
+}

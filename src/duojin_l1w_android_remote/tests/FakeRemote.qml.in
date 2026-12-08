@@ -1,0 +1,116 @@
+import QtQuick
+QtObject {
+    property bool connected: true
+    property bool healthy: true
+    property int controlMode: 1
+    property bool estopped: true
+    property bool connectionRequested: true
+    property int connectRequestCount: 0
+    property bool actionChannelAvailable: true
+    property bool actionPending: false
+    property bool actionResultsSupported: true
+    property bool expandedSpeedLimits: true
+    property string motionMode: "normal"
+    property bool crawlSessionActive: false
+    property bool lieDownActive: false
+    property bool robotLockStateSupported: false
+    property bool robotLockActionSupported: false
+    property string robotLockState: "unknown"
+    property var highLevelActions: [{id:"stand_up"}, {id:"lie_down"}, {id:"crawl"}]
+    property string gatewayHost: "127.0.0.1"
+    property string videoHost: "127.0.0.1"
+    property string handoverHostOverride: ""
+    readonly property string handoverHost: handoverHostOverride || videoHost
+    property int gatewayPort: 46000
+    property string token: "offline-test-only-token"
+    property string connectionState: connected ? "已连接" : "未连接"
+    property string lastError: ""
+    property string actionStatus: ""
+    property int battery: 82
+    property var batteryBox: ({})
+    property bool batteryD7Pending: false
+    property bool buzzerPending: false
+    property string buzzerStatus: ""
+    property int buzzerRequests: 0
+    function pulseBatteryBuzzer() { buzzerRequests++ }
+    property bool buzzerHeld: false
+    property var buzzerHoldHistory: []
+    function setBatteryBuzzerHeld(held) {
+        if (buzzerHeld !== held) { buzzerHeld = held; buzzerHoldHistory.push(held) }
+    }
+    property string batteryD7Status: ""
+    property var batteryD7Request: null
+    property var batteryD7History: []
+    function setBatteryD7Level(high) { batteryD7Request = high; batteryD7History.push(high) }
+    property int telemetryAgeMs: 120
+    property bool mappingRunning: false
+    property bool mappingSessionLocked: mappingRunning
+    property bool mappingSaving: false
+    property string mappingState: "未启动"
+    property string mappingInputStatus: "未启动"
+    property bool navigationRunning: false
+    property string navigationState: "待命"
+    property bool navigationSafetyReleased: false
+    property bool workflowConnected: true
+    property int cloudAgeMs: 120
+    property int mapAgeMs: 120
+    property real mapPoseX: 0
+    property real mapPoseY: 0
+    property real mapPoseYaw: 0
+    property real roll: 0
+    property real pitch: 0
+    property var joints: []
+    property var programs: [{id:"mapping",state:"stopped"},{id:"navigation",state:"stopped"}]
+    property var mapPoints: [-4,-3,0,4,-3,0,4,3,0,-4,3,0]
+    property var liveScan: []
+    property var navigationPath: []
+    property int geometryPointStride: 3
+    property string mapGridData: ""
+    property int mapGridWidth: 0
+    property int mapGridHeight: 0
+    property real mapResolution: 0.05
+    property real mapOriginX: 0
+    property real mapOriginY: 0
+    property real mapOriginYaw: 0
+    property url cameraUrl: ""
+    property url monoRelayUrl: ""
+    property url d435RgbUrl: ""
+    property url depthCameraUrl: ""
+    property url d435Infra1Url: ""
+    property url d435Infra2Url: ""
+    property url d435PointCloudUrl: ""
+    property int stopCount: 0
+    property int clearCount: 0
+    property int cancelClearCount: 0
+    property int estopCount: 0
+    property var lastMotion: [0,0,0]
+    property var motionHistory: []
+    property string lastAction: ""
+    property bool releaseRequested: false
+    property int navigationLockCount: 0
+    signal telemetryChanged()
+    signal mapChanged()
+    signal estopClearConfirmed()
+    signal estopClearFailed()
+    signal workflowChanged()
+    signal mappingSaved(var record)
+    function stopMotion() { stopCount++; lastMotion = [0,0,0] }
+    function setMotionTarget(x,y,z) { lastMotion = [x,y,z]; motionHistory.push(lastMotion) }
+    function softEstop() { estopCount++; estopped = true; telemetryChanged() }
+    function clearEstop() { clearCount++ }
+    function cancelEstopClear() { cancelClearCount++ }
+    function runHighLevelAction(id) { lastAction = id }
+    function setNavigationSafetyReleased(value) { releaseRequested = value; if (!value) navigationLockCount++ }
+    function startMapping() { mappingRunning = true }
+    function saveMapping() { mappingSaving = true }
+    function stopMapping() { mappingRunning = false }
+    function startNavigation() { navigationRunning = true }
+    function stopNavigation() { navigationRunning = false }
+    function cancelNavigation() {}
+    function sendNavigationGoal(x,y,yaw) {}
+    function disconnectGateway() { connected = false }
+    function connectGateway() { connectRequestCount++; connectionRequested = true; connected = true }
+    function validateHandoverHost(host) { return !host.includes("/") }
+    function saveHandoverHost(host) { handoverHostOverride = host.trim(); return true }
+    function saveConnectionSettings(host,port,token,video) { return true }
+}

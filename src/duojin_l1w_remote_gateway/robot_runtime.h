@@ -33,8 +33,13 @@ struct TelemetrySnapshot {
     std::array<float, 16> joints{};
     long commandAgeMs = -1;
     std::string motionMode = "normal";
+    std::uint64_t crawlSession = 0;
+    bool lieDownActive = false;
     std::string actionStatus;
     std::string error;
+    std::uint64_t actionResultSession = 0;
+    std::uint64_t actionResultSequence = 0;
+    bool actionResultAccepted = false;
 };
 
 class RobotRuntime final
@@ -52,17 +57,14 @@ private:
     void run();
     void initializeSdk();
     void releaseSdk();
-    void processAction(const ActionTarget &action);
+    bool processAction(const ActionTarget &action);
     void publishMotion(const std::optional<MotionTarget> &target);
+    void leaveMotionMode();
     void pollTelemetry();
     void stopActiveMotion();
-    bool ensureControllerSession();
-    void closeControllerSession();
-    bool sendControllerPayload(const std::string &payload);
-    void sendControllerHeartbeat();
-    bool sendOfficialControllerCommand(int command);
     void setError(std::string error);
     void setActionStatus(std::string status);
+    void clearMotionError();
 
     CommandArbiter &m_arbiter;
     GatewayConfig m_config;
@@ -70,10 +72,12 @@ private:
     std::atomic<bool> m_sdkDesired{true};
     std::thread m_thread;
     std::unique_ptr<mc_sdk::zsl_1w::HighLevel> m_robot;
+    MotionMode m_mode = MotionMode::Normal;
+    std::uint64_t m_manualCrawlSession = 0;
+    bool m_lieDownActive = false;
     bool m_sdkConnected = false;
     bool m_wasMoving = false;
     int m_stopBursts = 0;
-    int m_controllerSocket = -1;
     mutable std::mutex m_sdkStateMutex;
     std::condition_variable m_sdkStateChanged;
     bool m_sdkActive = false;

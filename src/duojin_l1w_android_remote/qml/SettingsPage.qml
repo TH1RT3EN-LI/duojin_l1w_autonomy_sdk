@@ -28,11 +28,11 @@ Rectangle {
                 Layout.preferredWidth: 260
                 Layout.preferredHeight: 260
                 Layout.alignment: Qt.AlignVCenter
-                source: "assets/branding/app-logo.png"
+                source: PilotPreferences.nightMode ? "assets/branding/duojin-logo-light.svg" : "assets/branding/duojin-logo-dark.svg"
                 sourceSize: Qt.size(520, 520)
                 fillMode: Image.PreserveAspectFit
                 visible: status !== Image.Error
-                Accessible.name: qsTr("PawPilot logo")
+                Accessible.name: qsTr("DPilot logo")
             }
 
             ColumnLayout {
@@ -41,7 +41,7 @@ Rectangle {
                 spacing: 14
 
                 Text {
-                    text: qsTr("PawPilot")
+                    text: qsTr("DPilot")
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
                     color: RemoteTheme.textPrimary
@@ -69,6 +69,12 @@ Rectangle {
             }
 
             Item { Layout.fillWidth: true }
+        }
+
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("连接设置")
+            onClicked: root.remote.disconnectGateway()
         }
 
         Item { Layout.preferredHeight: 1 }

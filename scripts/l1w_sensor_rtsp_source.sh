@@ -27,11 +27,6 @@ case "${MTX_PATH:-}" in
         bitrate="${DUOJIN_D435_POINTCLOUD_BITRATE:-2000000}"
         frame_rate="${DUOJIN_D435_FPS:-6}"
         ;;
-    thermal)
-        source_url="${DUOJIN_THERMAL_MJPEG_URL:-http://127.0.0.1:46022/thermal.mjpg}"
-        bitrate="${DUOJIN_THERMAL_BITRATE:-1000000}"
-        frame_rate="${DUOJIN_THERMAL_FPS:-25}"
-        ;;
     *)
         echo "Unsupported RTSP path: ${MTX_PATH:-<unset>}" >&2
         exit 2

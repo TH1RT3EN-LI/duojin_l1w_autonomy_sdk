@@ -6,8 +6,20 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QSettings>
 #include <QtGlobal>
 
+#ifdef PILOT_UI_TESTS
+#include <QtQuickTest>
+int main(int argc, char *argv[])
+{
+    QGuiApplication::setOrganizationName(QStringLiteral("PawPilot Tests"));
+    QGuiApplication::setOrganizationDomain(QStringLiteral("pilot.test"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(DUOJIN_L1W_REMOTE_VERSION));
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    return quick_test_main(argc, argv, "pilot", QUICK_TEST_SOURCE_DIR);
+}
+#else
 int main(int argc, char *argv[])
 {
     QGuiApplication::setOrganizationName(QStringLiteral("DuoJin Robotics"));
@@ -17,6 +29,7 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QSettings().remove(QStringLiteral("pilot-interface/largeText"));
 
     RemoteController controller;
     PlatformBridge platform;
@@ -36,5 +49,8 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty())
         return -1;
 
+    controller.setApplicationState(app.applicationState());
+    controller.connectGateway();
     return app.exec();
 }
+#endif

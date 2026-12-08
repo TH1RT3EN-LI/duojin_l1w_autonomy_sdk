@@ -2,10 +2,6 @@
 
 #include <zsl-1w/highlevel.h>
 
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -91,7 +87,7 @@ void RobotRuntime::run()
     initializeSdk();
     auto nextMotion = CommandArbiter::Clock::now();
     auto nextTelemetry = nextMotion;
-    auto nextControllerHeartbeat = nextMotion;
+    auto nextAction = nextMotion;
 
     while (m_running.load()) {
         if (!m_sdkDesired.load() && m_robot)
@@ -100,8 +96,25 @@ void RobotRuntime::run()
             initializeSdk();
 
         const auto now = CommandArbiter::Clock::now();
-        if (auto action = m_arbiter.takeAction())
-            processAction(*action);
+        if (now >= nextAction) {
+            if (auto action = m_arbiter.takeAction()) {
+                const bool dispatched = processAction(*action);
+                if (action->action == RobotAction::SoftEstop) {
+                    m_arbiter.completeStop(dispatched);
+                    if (!dispatched)
+                        nextAction = now + std::chrono::milliseconds(50);
+                } else {
+                    {
+                        std::lock_guard lock(m_telemetryMutex);
+                        m_telemetry.actionResultSession = action->session;
+                        m_telemetry.actionResultSequence = action->sequence;
+                        m_telemetry.actionResultAccepted = dispatched;
+                        ++m_telemetry.sequence;
+                    }
+                    m_arbiter.completeAction();
+                }
+            }
+        }
 
         if (now >= nextMotion) {
             publishMotion(m_arbiter.currentMotion(now));
@@ -111,10 +124,6 @@ void RobotRuntime::run()
         if (now >= nextTelemetry) {
             pollTelemetry();
             nextTelemetry = now + std::chrono::milliseconds(100);
-        }
-        if (m_robot && now >= nextControllerHeartbeat) {
-            sendControllerHeartbeat();
-            nextControllerHeartbeat = now + std::chrono::milliseconds(50);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
@@ -167,14 +176,18 @@ void RobotRuntime::releaseSdk()
     }
     if (m_robot) {
         try {
-            m_robot->passive();
+            if (m_robot->passive() == 0)
+                m_lieDownActive = false;
+            else
+                setError("sdk_release_stop_unconfirmed");
         } catch (...) {
             setError("sdk_release_stop_unconfirmed");
         }
     }
     m_robot.reset();
-    closeControllerSession();
     m_sdkConnected = false;
+    m_mode = MotionMode::Normal;
+    m_manualCrawlSession = 0;
     m_wasMoving = false;
     m_stopBursts = 0;
     {
@@ -189,131 +202,93 @@ void RobotRuntime::releaseSdk()
     m_sdkStateChanged.notify_all();
 }
 
-void RobotRuntime::processAction(const ActionTarget &action)
+bool RobotRuntime::processAction(const ActionTarget &action)
 {
     if (action.action == RobotAction::ClearEstop) {
         // Unlock is software-only. Startup and STOP both leave the robot in
         // passive mode; only an explicit Stand action may leave passive mode.
         m_stopBursts = 0;
         setActionStatus("estop_cleared");
-        return;
+        return true;
     }
     try {
         stopActiveMotion();
+        if (action.action != RobotAction::SoftEstop && m_stopBursts > 0) {
+            setError("action_wait_for_stop");
+            return false;
+        }
+        if (m_sdkConnected) {
+            try {
+                leaveMotionMode();
+            } catch (...) {
+                // An auxiliary mode-exit failure must not prevent the SDK's
+                // emergency passive command from being attempted immediately.
+                if (action.action != RobotAction::SoftEstop)
+                    throw;
+            }
+        }
+        m_manualCrawlSession = 0;
         // A discrete posture/passive action owns the state transition from here.
         // Do not let deferred neutral frames run after entering passive mode.
         m_stopBursts = 0;
 
-        bool submitted = false;
         if (action.action == RobotAction::StandUp) {
-            // Dog Controller 2.5.1: DogAttitudeCommandValue.STAND (122).
-            submitted = sendOfficialControllerCommand(122);
-        } else if (action.action == RobotAction::CrawlPosture) {
-            // Dog Controller 2.5.1: DogAttitudeCommandValue.DOWN (106).
-            submitted = sendOfficialControllerCommand(106);
-        } else if (action.action == RobotAction::Lock) {
-            // Dog Controller 2.5.1: DogSportModeCommandValue.LOCK (155).
-            submitted = sendOfficialControllerCommand(155);
-        } else if (action.action == RobotAction::StayMode) {
-            // Dog Controller 2.5.1: DogSportModeCommandValue.STAY (154).
-            submitted = sendOfficialControllerCommand(154);
-        } else {
+            // The SDK owns control while it is active; the vendor runtime
+            // rejects commands sent through the separate controller channel.
             if (!m_robot || !m_sdkConnected) {
                 setError("sdk_not_connected");
-                return;
+                return false;
             }
-            const std::uint32_t result = m_robot->passive();
-            if (result == 0)
-                setActionStatus("soft_estop_accepted");
-            else
+            const std::uint32_t result = m_robot->standUp();
+            if (result == 0) {
+                m_lieDownActive = 0;
+                setActionStatus("stand_up_accepted");
+            } else
                 setError("sdk_action_error_" + std::to_string(result));
-            return;
+            return result == 0;
         }
 
-        if (submitted) {
-            if (action.action == RobotAction::StandUp)
-                setActionStatus("stand_up_sent_unverified");
-            else if (action.action == RobotAction::CrawlPosture)
-                setActionStatus("crawl_sent_unverified");
-            else if (action.action == RobotAction::Lock)
-                setActionStatus("lock_sent_unverified");
-            else if (action.action == RobotAction::StayMode)
-                setActionStatus("stay_mode_sent_unverified");
-        } else {
-            setError("official_controller_command_failed");
+        if (action.action == RobotAction::CrawlPosture) {
+            if (!m_robot || !m_sdkConnected) {
+                setError("sdk_not_connected");
+                return false;
+            }
+            const std::uint32_t result = m_robot->crawl(0.0F, 0.0F, 0.0F);
+            if (result == 0) {
+                m_mode = MotionMode::Crawl;
+                m_manualCrawlSession = action.session;
+                m_lieDownActive = 0;
+                setActionStatus("crawl_accepted");
+            } else {
+                setError("sdk_action_error_" + std::to_string(result));
+            }
+            return result == 0;
         }
+        if (action.action == RobotAction::LieDown || action.action == RobotAction::SoftEstop) {
+            if (!m_robot || !m_sdkConnected) {
+                setError("sdk_not_connected");
+                return false;
+            }
+            const std::uint32_t result = action.action == RobotAction::LieDown
+                ? m_robot->lieDown() : m_robot->passive();
+            if (result == 0) {
+                if (action.action == RobotAction::SoftEstop)
+                    m_mode = MotionMode::Normal;
+                m_lieDownActive = action.action == RobotAction::LieDown;
+                setActionStatus(action.action == RobotAction::LieDown
+                                    ? "lie_down_accepted" : "soft_estop_accepted");
+            } else
+                setError("sdk_action_error_" + std::to_string(result));
+            return result == 0;
+        }
+        setError("unknown_action");
+        return false;
     } catch (const std::exception &exception) {
         setError(exception.what());
     } catch (...) {
         setError("sdk_action_failed");
     }
-}
-
-bool RobotRuntime::ensureControllerSession()
-{
-    if (m_controllerSocket >= 0)
-        return true;
-
-    const int socketFd = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (socketFd < 0)
-        return false;
-
-    sockaddr_in destination{};
-    destination.sin_family = AF_INET;
-    destination.sin_port = htons(8081);
-    if (::inet_pton(AF_INET, m_config.robotIp.c_str(), &destination.sin_addr) != 1) {
-        ::close(socketFd);
-        return false;
-    }
-
-    if (::connect(socketFd, reinterpret_cast<const sockaddr *>(&destination),
-                  sizeof(destination)) != 0) {
-        ::close(socketFd);
-        return false;
-    }
-    m_controllerSocket = socketFd;
-    return true;
-}
-
-void RobotRuntime::closeControllerSession()
-{
-    if (m_controllerSocket < 0)
-        return;
-    ::close(m_controllerSocket);
-    m_controllerSocket = -1;
-}
-
-bool RobotRuntime::sendControllerPayload(const std::string &payload)
-{
-    if (!ensureControllerSession())
-        return false;
-    const auto sent = ::send(m_controllerSocket, payload.data(), payload.size(), 0);
-    if (sent == static_cast<ssize_t>(payload.size()))
-        return true;
-    closeControllerSession();
     return false;
-}
-
-void RobotRuntime::sendControllerHeartbeat()
-{
-    // Dog Controller 2.5.1 keeps one UDP source port alive with a 50 ms
-    // heartbeat. Sport-mode commands are accepted in that same session.
-    sendControllerPayload("{\"type\":\"heartbeat\"}");
-}
-
-bool RobotRuntime::sendOfficialControllerCommand(int command)
-{
-    // The vendor handheld sends five identical action datagrams through its
-    // persistent heartbeat socket. Keep ordering on the SDK owner thread.
-    if (!sendControllerPayload("{\"type\":\"heartbeat\"}"))
-        return false;
-    const std::string payload = "{\"cmd\":" + std::to_string(command)
-        + ",\"type\":\"cmd\"}";
-
-    bool sentAll = true;
-    for (int repeat = 0; repeat < 5; ++repeat)
-        sentAll = sendControllerPayload(payload) && sentAll;
-    return sentAll;
 }
 
 void RobotRuntime::publishMotion(const std::optional<MotionTarget> &target)
@@ -323,6 +298,24 @@ void RobotRuntime::publishMotion(const std::optional<MotionTarget> &target)
 
     if (!target) {
         stopActiveMotion();
+        if ((m_manualCrawlSession == 0 || m_arbiter.activeSession() != m_manualCrawlSession)
+            && m_mode != MotionMode::Normal && !m_wasMoving && m_stopBursts == 0) {
+            try {
+                leaveMotionMode();
+                m_manualCrawlSession = 0;
+                {
+                    std::lock_guard lock(m_telemetryMutex);
+                    if (m_telemetry.error == "sdk_mode_exit_failed") {
+                        m_telemetry.error.clear();
+                        if (m_telemetry.actionStatus == "failed")
+                            m_telemetry.actionStatus.clear();
+                        ++m_telemetry.sequence;
+                    }
+                }
+            } catch (...) {
+                setError("sdk_mode_exit_failed");
+            }
+        }
         return;
     }
 
@@ -334,10 +327,45 @@ void RobotRuntime::publishMotion(const std::optional<MotionTarget> &target)
         stopActiveMotion();
         return;
     }
+    if (m_lieDownActive) {
+        stopActiveMotion();
+        setError("lie_down_requires_stand");
+        return;
+    }
 
     try {
-        const std::uint32_t result = m_robot->move(
-            target->forward, target->lateral, target->yawRate);
+        if (m_manualCrawlSession != 0 && target->session != m_manualCrawlSession)
+            m_manualCrawlSession = 0;
+        const MotionMode mode = m_manualCrawlSession == target->session
+                && target->mode == MotionMode::Normal ? MotionMode::Crawl : target->mode;
+        if (mode != m_mode) {
+            stopActiveMotion();
+            if (m_stopBursts > 0)
+                return;
+            leaveMotionMode();
+            m_mode = mode;
+        }
+        // The SDK documents a dead band for each velocity component. Keep
+        // small stick noise at zero rather than sending unsupported values.
+        const auto deadband = [](float value, float minimum) {
+            return std::abs(value) < minimum ? 0.0F : value;
+        };
+        const float forward = deadband(target->forward, m_mode == MotionMode::Crawl ? 0.1F : 0.05F);
+        const float lateral = deadband(target->lateral, 0.1F);
+        const float yaw = deadband(target->yawRate, 0.1F);
+        if (forward == 0.0F && lateral == 0.0F && yaw == 0.0F) {
+            stopActiveMotion();
+            return;
+        }
+        std::uint32_t result = 0;
+        if (m_mode == MotionMode::Crawl)
+            result = m_robot->crawl(std::clamp(forward, -3.0F, 3.0F),
+                                    std::clamp(lateral, -0.5F, 0.5F),
+                                    std::clamp(yaw, -1.0F, 1.0F));
+        else if (m_mode == MotionMode::Climb)
+            result = m_robot->climb(forward, lateral, yaw);
+        else
+            result = m_robot->move(forward, lateral, yaw);
 
         // Once any motion frame has been accepted, keep the obligation to send
         // a bounded neutral burst. A later transient SDK error must not erase
@@ -345,6 +373,7 @@ void RobotRuntime::publishMotion(const std::optional<MotionTarget> &target)
         if (result == 0) {
             m_wasMoving = true;
             m_stopBursts = 0;
+            clearMotionError();
         }
         if (result != 0)
             setError("sdk_motion_error_" + std::to_string(result));
@@ -359,12 +388,26 @@ void RobotRuntime::pollTelemetry()
         return;
 
     try {
+        const bool wasConnected = m_sdkConnected;
         m_sdkConnected = m_robot->checkConnect();
+        if (wasConnected != m_sdkConnected) {
+            // Neither commands sent just before nor during a link outage may
+            // resume automatically when SDK telemetry comes back.
+            m_arbiter.invalidateMotion();
+            if (!m_sdkConnected)
+                m_manualCrawlSession = 0;
+        }
         std::lock_guard lock(m_telemetryMutex);
         m_telemetry.sdkConnected = m_sdkConnected;
+        if (m_sdkConnected && m_telemetry.actionStatus == "sdk_initializing")
+            m_telemetry.actionStatus.clear();
         m_telemetry.estopped = m_arbiter.estopped();
         m_telemetry.commandAgeMs = m_arbiter.commandAgeMs(CommandArbiter::Clock::now());
-        m_telemetry.motionMode = "normal";
+        m_telemetry.motionMode = m_mode == MotionMode::Crawl ? "crawl"
+            : m_mode == MotionMode::Climb ? "climb" : "normal";
+        m_telemetry.crawlSession = m_sdkConnected && m_mode == MotionMode::Crawl
+            ? m_manualCrawlSession : 0;
+        m_telemetry.lieDownActive = m_sdkConnected && m_lieDownActive;
         ++m_telemetry.sequence;
         if (!m_sdkConnected)
             return;
@@ -385,6 +428,8 @@ void RobotRuntime::pollTelemetry()
                                          m_robot->getLegFootJoint());
     } catch (const std::exception &exception) {
         m_sdkConnected = false;
+        m_arbiter.invalidateMotion();
+        m_manualCrawlSession = 0;
         {
             std::lock_guard lock(m_telemetryMutex);
             m_telemetry.sdkConnected = false;
@@ -392,6 +437,8 @@ void RobotRuntime::pollTelemetry()
         setError(exception.what());
     } catch (...) {
         m_sdkConnected = false;
+        m_arbiter.invalidateMotion();
+        m_manualCrawlSession = 0;
         {
             std::lock_guard lock(m_telemetryMutex);
             m_telemetry.sdkConnected = false;
@@ -410,8 +457,32 @@ void RobotRuntime::stopActiveMotion()
     }
     if (m_stopBursts <= 0)
         return;
-    m_robot->move(0.0F, 0.0F, 0.0F);
-    --m_stopBursts;
+    try {
+        std::uint32_t result = 0;
+        if (m_mode == MotionMode::Crawl)
+            result = m_robot->crawl(0.0F, 0.0F, 0.0F);
+        else if (m_mode == MotionMode::Climb)
+            result = m_robot->climb(0.0F, 0.0F, 0.0F);
+        else
+            result = m_robot->move(0.0F, 0.0F, 0.0F);
+        if (result == 0)
+            --m_stopBursts;
+        else
+            setError("sdk_stop_error_" + std::to_string(result));
+    } catch (...) {
+        setError("sdk_stop_failed");
+    }
+}
+
+void RobotRuntime::leaveMotionMode()
+{
+    if (!m_robot)
+        return;
+    if (m_mode == MotionMode::Crawl)
+        m_robot->cancelCrawl();
+    else if (m_mode == MotionMode::Climb)
+        m_robot->cancelClimb();
+    m_mode = MotionMode::Normal;
 }
 
 void RobotRuntime::setError(std::string error)
@@ -428,6 +499,18 @@ void RobotRuntime::setActionStatus(std::string status)
     m_telemetry.actionStatus = std::move(status);
     m_telemetry.error.clear();
     ++m_telemetry.sequence;
+}
+
+void RobotRuntime::clearMotionError()
+{
+    std::lock_guard lock(m_telemetryMutex);
+    if (m_telemetry.error.rfind("sdk_motion_error_", 0) == 0
+        || m_telemetry.error == "sdk_motion_failed") {
+        m_telemetry.error.clear();
+        if (m_telemetry.actionStatus == "failed")
+            m_telemetry.actionStatus.clear();
+        ++m_telemetry.sequence;
+    }
 }
 
 } // namespace duojin::remote

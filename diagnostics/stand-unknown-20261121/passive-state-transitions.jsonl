@@ -1,0 +1,3 @@
+{"monotonic": 1189.150687995, "state": {"control_mode": 0, "sdk_connected": true, "motion_mode": "normal", "crawl_session_active": null, "lie_down_active": null, "estopped": true, "action_status": "soft_estop_accepted", "action_result_seq": 1629, "action_result_accepted": true, "error": ""}}
+{"monotonic": 1237.117950907, "ack": {"seq": 1985, "accepted": false, "reason": "battery_control_unconfirmed"}}
+{"monotonic": 1251.698293261, "state": {"control_mode": 0, "sdk_connected": true, "motion_mode": "normal", "crawl_session_active": null, "lie_down_active": null, "estopped": true, "action_status": "soft_estop_accepted", "action_result_seq": null, "action_result_accepted": null, "error": ""}}

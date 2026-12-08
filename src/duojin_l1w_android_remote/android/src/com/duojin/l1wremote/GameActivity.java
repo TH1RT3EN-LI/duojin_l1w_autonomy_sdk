@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.hardware.input.InputManager;
-import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.net.TrafficStats;
 import android.os.Bundle;
@@ -18,41 +17,108 @@ import android.view.View;
 import android.view.WindowManager;
 
 import org.qtproject.qt.android.bindings.QtActivity;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 
 public class GameActivity extends QtActivity implements InputManager.InputDeviceListener {
+    private static WeakReference<GameActivity> current = new WeakReference<>(null);
+    static GameActivity currentActivity() { return current.get(); }
     private static final int LOCATION_PERMISSION_REQUEST = 41;
     private static final long GAMEPAD_POLL_MS = 100;
     private final Handler signalHandler = new Handler(Looper.getMainLooper());
+    private DogHotspot hotspot;
     private InputManager inputManager;
     private int activeControllerId = -1;
     private boolean inputActive = false;
     private boolean gamepadConnected = false;
+    private final ControllerKeys controllerKeys = new ControllerKeys();
     private float leftX = 0.0f;
     private float leftY = 0.0f;
     private float rightX = 0.0f;
     private float rightY = 0.0f;
-    private boolean leftShoulderPressed = false;
-    private boolean rightShoulderPressed = false;
-    private boolean leftTriggerKeyPressed = false;
-    private boolean rightTriggerKeyPressed = false;
-    private boolean leftTriggerAxisPressed = false;
-    private boolean rightTriggerAxisPressed = false;
-    private boolean valveCombinationLatched = false;
     private int navigationHatAction = 0;
     private long previousRxBytes = -1L;
     private long previousRxTimestamp = -1L;
 
     private static native void nativeWifiSignal(
-        String ssid, int rssi, int percent, boolean connected, double downloadKbps);
+        String ssid, int rssi, int percent, boolean connected, double downloadKbps,
+        String hotspotStatus, String targetSsid);
     private static native void nativeGamepadState(
-        float leftX, float leftY, float rightX, float rightY, boolean connected);
+        float leftX, float leftY, float rightX, float rightY, boolean connected,
+        boolean realSample);
     private static native void nativeNavigationStep(int direction);
     private static native void nativeNavigationDrawerStep(int direction);
-    private static native void nativeValveToggleRequested();
+    private static native void nativeShoulderA(long generation);
+
+    private final ArmChords armChords = new ArmChords(GameActivity::nativeArmChord);
+    private static native void nativeArmChord(boolean stop, long generation);
+    public static void setArmChords(int binding, long generation) {
+        GameActivity a = currentActivity();
+        if (a != null) a.armChords.configure(binding, generation);
+    }
+
+    private static native void nativeJogShoulder(boolean down, long generation);
+    private int jogKey = KeyEvent.KEYCODE_UNKNOWN;
+    private long jogGeneration;
+
+    public static void setJogShoulder(boolean enabled, boolean left, long generation) {
+        GameActivity a = currentActivity();
+        if (a != null) synchronized (a) {
+            a.jogKey = enabled ? (left ? KeyEvent.KEYCODE_BUTTON_L1 : KeyEvent.KEYCODE_BUTTON_R1)
+                               : KeyEvent.KEYCODE_UNKNOWN;
+            a.jogGeneration = generation;
+        }
+    }
+
+    private synchronized boolean handleJogKey(KeyEvent event) {
+        if (jogKey == KeyEvent.KEYCODE_UNKNOWN || event.getKeyCode() != jogKey
+                || event.getDeviceId() != activeControllerId || !inputActive || controllerKeys.isLocked())
+            return false;
+        if (event.getAction() == KeyEvent.ACTION_UP || (event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0))
+            nativeJogShoulder(event.getAction() == KeyEvent.ACTION_DOWN, jogGeneration);
+        return true;
+    }
+
+    public static void setShoulderAShortcut(String binding, long generation) {
+        GameActivity activity = currentActivity();
+        if (activity != null)
+            activity.controllerKeys.setShortcut(binding, generation);
+    }
+
+    public static void setControllerInputLocked(boolean locked) {
+        GameActivity activity = currentActivity();
+        if (activity != null)
+            activity.controllerKeys.setLocked(locked);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event != null && inputActive && event.getDeviceId() == activeControllerId
+                && isControllerKey(event) && armChords.key(event.getKeyCode(), event.getAction(), event.getRepeatCount()))
+            return true;
+        if (event != null && isControllerKey(event) && handleJogKey(event)) return true;
+        if (event != null && isControllerKey(event)
+                && controllerKeys.handle(event.getDeviceId(), event.getKeyCode(), event.getAction(),
+                        event.getRepeatCount(), inputActive, generation -> { if (!armChords.stopHeld()) nativeShoulderA(generation); }))
+            return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    private static boolean isControllerKey(KeyEvent event) {
+        int sources = event.getSource();
+        InputDevice device = event.getDevice();
+        if (device != null)
+            sources |= device.getSources();
+        return (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            || (sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
+    }
 
     private final Runnable signalPoll = new Runnable() {
         @Override
         public void run() {
+            hotspot.tick();
             updateWifiSignal();
             signalHandler.postDelayed(this, 1000);
         }
@@ -64,11 +130,11 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
             final int previousControllerId = activeControllerId;
             final boolean wasConnected = gamepadConnected;
             refreshControllerPresence();
-            // Presence polling must never make an old non-zero axis sample look
-            // fresh. Only real MotionEvents are allowed to refresh motion.
+            // Presence changes invalidate input. Polling attachment must not
+            // fabricate axis samples; unchanged Android axes need no heartbeat.
             if (previousControllerId != activeControllerId
                     || wasConnected != gamepadConnected) {
-                publishGamepadState();
+                publishGamepadState(false);
             }
             signalHandler.postDelayed(this, GAMEPAD_POLL_MS);
         }
@@ -78,24 +144,45 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
     public void onCreate(Bundle savedInstanceState) {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         super.onCreate(savedInstanceState);
+        current = new WeakReference<>(this);
         inputManager = (InputManager)getSystemService(Context.INPUT_SERVICE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enterImmersiveMode();
-        if (android.os.Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                   != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                new String[] {Manifest.permission.ACCESS_FINE_LOCATION},
-                LOCATION_PERMISSION_REQUEST);
+        hotspot = new DogHotspot(this, signalHandler);
+        requestWifiPermissions();
+    }
+
+    void requestWifiPermissions() {
+        ArrayList<String> missing = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && hotspot.enabled()
+                && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED)
+            missing.add(Manifest.permission.NEARBY_WIFI_DEVICES);
+        if (!missing.isEmpty())
+            requestPermissions(missing.toArray(new String[0]), LOCATION_PERMISSION_REQUEST);
+    }
+
+    public static void configureDogHotspot() {
+        GameActivity activity = currentActivity();
+        if (activity != null)
+            activity.runOnUiThread(() -> activity.hotspot.showSettings());
+    }
+
+    @Override
+    protected void onStop() {
+        hotspot.stop();
+        super.onStop();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        hotspot.resume();
         inputActive = true;
         clearAxes();
-        clearButtons();
         navigationHatAction = 0;
         if (inputManager != null)
             inputManager.registerInputDeviceListener(this, signalHandler);
@@ -114,10 +201,11 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
         if (inputManager != null)
             inputManager.unregisterInputDeviceListener(this);
         inputActive = false;
+        armChords.reset();
+        controllerKeys.focusLost();
         clearAxes();
-        clearButtons();
         navigationHatAction = 0;
-        publishGamepadState();
+        publishGamepadState(false);
         super.onPause();
     }
 
@@ -125,10 +213,12 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         inputActive = hasFocus;
+        if (!hasFocus) armChords.reset();
+        if (!hasFocus)
+            controllerKeys.focusLost();
         clearAxes();
-        clearButtons();
         navigationHatAction = 0;
-        publishGamepadState();
+        publishGamepadState(false);
         if (hasFocus)
             enterImmersiveMode();
     }
@@ -140,9 +230,26 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
                 && isControllerMotionSource(event.getSource())) {
             InputDevice device = event.getDevice();
             if (device != null) {
+                if (activeControllerId != device.getId()) {
+                    clearAxes();
+                    armChords.reset();
+                    activeControllerId = device.getId();
+                    gamepadConnected = true;
+                    publishGamepadState(false);
+                }
                 activeControllerId = device.getId();
                 gamepadConnected = true;
+                if (inputActive) {
+                    armChords.triggers(Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+                                                event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+                                       Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+                                                event.getAxisValue(MotionEvent.AXIS_GAS)));
+                }
                 handleNavigationHat(event, device);
+                if (!isCenteredAxis(device, MotionEvent.AXIS_X, event.getSource())
+                        || !isCenteredAxis(device, MotionEvent.AXIS_Y, event.getSource())) {
+                    return true;
+                }
                 leftX = centeredAxis(event, device, MotionEvent.AXIS_X);
                 leftY = centeredAxis(event, device, MotionEvent.AXIS_Y);
 
@@ -153,11 +260,13 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
                     horizontalAxis = MotionEvent.AXIS_RX;
                     verticalAxis = MotionEvent.AXIS_RY;
                 }
+                if (!isCenteredAxis(device, horizontalAxis, event.getSource())
+                        || !isCenteredAxis(device, verticalAxis, event.getSource())) {
+                    return true;
+                }
                 rightX = centeredAxis(event, device, horizontalAxis);
                 rightY = centeredAxis(event, device, verticalAxis);
-                updateTriggerAxes(event, device);
-                maybeRequestValveToggle();
-                publishGamepadState();
+                publishGamepadState(true);
                 return true;
             }
         }
@@ -165,80 +274,40 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
     }
 
     @Override
-    public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event != null) {
-            boolean pressed = event.getAction() == KeyEvent.ACTION_DOWN;
-            boolean handled = true;
-            switch (event.getKeyCode()) {
-            case KeyEvent.KEYCODE_BUTTON_L1:
-                leftShoulderPressed = pressed;
-                break;
-            case KeyEvent.KEYCODE_BUTTON_R1:
-                rightShoulderPressed = pressed;
-                break;
-            case KeyEvent.KEYCODE_BUTTON_L2:
-                leftTriggerKeyPressed = pressed;
-                break;
-            case KeyEvent.KEYCODE_BUTTON_R2:
-                rightTriggerKeyPressed = pressed;
-                break;
-            default:
-                handled = false;
-                break;
-            }
-            if (handled) {
-                maybeRequestValveToggle();
-                return true;
-            }
-        }
-        return super.dispatchKeyEvent(event);
-    }
-
-    @Override
     public void onInputDeviceAdded(int deviceId) {
         refreshControllerPresence();
-        publishGamepadState();
+        publishGamepadState(false);
     }
 
     @Override
     public void onInputDeviceRemoved(int deviceId) {
+        controllerKeys.deviceRemoved(deviceId);
         if (deviceId == activeControllerId) {
+            armChords.reset();
             activeControllerId = -1;
-            clearButtons();
         }
         refreshControllerPresence();
-        publishGamepadState();
+        publishGamepadState(false);
     }
 
     @Override
     public void onInputDeviceChanged(int deviceId) {
+        controllerKeys.deviceChanged(deviceId);
+        if (deviceId == activeControllerId) armChords.reset();
         if (deviceId == activeControllerId)
             clearAxes();
         refreshControllerPresence();
-        publishGamepadState();
+        publishGamepadState(false);
     }
 
     private void updateWifiSignal() {
-        WifiManager manager = (WifiManager)getApplicationContext()
-            .getSystemService(Context.WIFI_SERVICE);
-        if (manager == null || !manager.isWifiEnabled()) {
+        WifiStatus signal = hotspot.signal();
+        if (!signal.connected) {
             resetWifiTrafficSample();
-            nativeWifiSignal("", -127, 0, false, 0.0);
+            nativeWifiSignal("", WifiStatus.UNKNOWN_RSSI, 0, false, 0.0, hotspot.status(), hotspot.ssid());
             return;
         }
-        WifiInfo info = manager.getConnectionInfo();
-        if (info == null || info.getNetworkId() < 0) {
-            resetWifiTrafficSample();
-            nativeWifiSignal("", -127, 0, false, 0.0);
-            return;
-        }
-        String ssid = info.getSSID();
-        if (ssid == null || WifiManager.UNKNOWN_SSID.equals(ssid))
-            ssid = "";
-        else if (ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\""))
-            ssid = ssid.substring(1, ssid.length() - 1);
-        int rssi = info.getRssi();
-        int percent = WifiManager.calculateSignalLevel(rssi, 101);
+        int percent = WifiManager.calculateSignalLevel(signal.rssi, 101);
         long now = android.os.SystemClock.elapsedRealtime();
         long rxBytes = TrafficStats.getTotalRxBytes();
         double downloadKbps = 0.0;
@@ -248,7 +317,7 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
         }
         previousRxBytes = rxBytes;
         previousRxTimestamp = now;
-        nativeWifiSignal(ssid, rssi, percent, true, downloadKbps);
+        nativeWifiSignal(signal.ssid, signal.rssi, percent, true, downloadKbps, hotspot.status(), hotspot.ssid());
     }
 
     private void resetWifiTrafficSample() {
@@ -272,8 +341,8 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
 
         boolean connected = selectedId >= 0;
         if (!connected || selectedId != activeControllerId) {
+            armChords.reset();
             clearAxes();
-            clearButtons();
         }
         activeControllerId = selectedId;
         gamepadConnected = connected;
@@ -302,7 +371,7 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
         else if (hatY > 0.5f)
             action = 1;
 
-        if (action != 0 && action != navigationHatAction) {
+        if (action != 0 && action != navigationHatAction && !controllerKeys.isLocked()) {
             if (Math.abs(action) == 2)
                 nativeNavigationDrawerStep(action < 0 ? -1 : 1);
             else
@@ -319,30 +388,6 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
         return (source & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
             || (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
             || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-    }
-
-    private void updateTriggerAxes(MotionEvent event, InputDevice device) {
-        if (hasAxis(device, MotionEvent.AXIS_LTRIGGER))
-            leftTriggerAxisPressed = event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.5f;
-        else if (hasAxis(device, MotionEvent.AXIS_BRAKE))
-            leftTriggerAxisPressed = event.getAxisValue(MotionEvent.AXIS_BRAKE) > 0.5f;
-        if (hasAxis(device, MotionEvent.AXIS_RTRIGGER))
-            rightTriggerAxisPressed = event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.5f;
-        else if (hasAxis(device, MotionEvent.AXIS_GAS))
-            rightTriggerAxisPressed = event.getAxisValue(MotionEvent.AXIS_GAS) > 0.5f;
-    }
-
-    private void maybeRequestValveToggle() {
-        boolean combinationPressed = inputActive
-            && leftShoulderPressed && rightShoulderPressed
-            && (leftTriggerKeyPressed || leftTriggerAxisPressed)
-            && (rightTriggerKeyPressed || rightTriggerAxisPressed);
-        if (combinationPressed && !valveCombinationLatched) {
-            valveCombinationLatched = true;
-            nativeValveToggleRequested();
-        } else if (!combinationPressed) {
-            valveCombinationLatched = false;
-        }
     }
 
     private static boolean isCenteredAxis(InputDevice device, int axis, int source) {
@@ -379,24 +424,14 @@ public class GameActivity extends QtActivity implements InputManager.InputDevice
         rightY = 0.0f;
     }
 
-    private void clearButtons() {
-        leftShoulderPressed = false;
-        rightShoulderPressed = false;
-        leftTriggerKeyPressed = false;
-        rightTriggerKeyPressed = false;
-        leftTriggerAxisPressed = false;
-        rightTriggerAxisPressed = false;
-        valveCombinationLatched = false;
-    }
-
-    private void publishGamepadState() {
+    private void publishGamepadState(boolean realSample) {
         boolean enabled = inputActive && gamepadConnected;
         nativeGamepadState(
             enabled ? leftX : 0.0f,
             enabled ? leftY : 0.0f,
             enabled ? rightX : 0.0f,
             enabled ? rightY : 0.0f,
-            enabled);
+            enabled, enabled && realSample);
     }
 
     private void enterImmersiveMode() {

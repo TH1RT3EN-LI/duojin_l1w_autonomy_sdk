@@ -1,0 +1,14 @@
+[Unit]
+Description=A1Z RK3588 internal SSH socket forward
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+UMask=0077
+ExecStart=/usr/bin/ssh -N -T -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/jszr/.ssh/a1z_rk3588_known_hosts -o ConnectTimeout=5 -o ServerAliveInterval=3 -o ServerAliveCountMax=3 -o TCPKeepAlive=yes -o StreamLocalBindUnlink=yes -i /home/jszr/.ssh/a1z_rk3588_ed25519 -L /home/jszr/a1z-handover/run/a1z.sock:/tmp/a1z.sock -L /home/jszr/a1z-handover/run/a1z-start.sock:/home/firefly/a1z-handover/run/start.sock firefly@192.168.234.1
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
